@@ -36,6 +36,8 @@ codegen-units = 16
 [[workspace.metadata.leptos]]
 name = "munsifim"
 bin-package = "server"
+bin-target = "munsifim"
+bin-exe-name = "munsifim"
 lib-package = "frontend"
 site-root = "target/site"
 site-pkg-dir = "pkg"
@@ -46,4 +48,3 @@ lib-features = ["hydrate"]
 lib-default-features = false
 bin-features = []
 lib-profile-release = "wasm-release"
-env = "DEV"

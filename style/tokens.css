@@ -1,0 +1,97 @@
+/* munsif.im design tokens. Every colour, size and font used by app.css comes
+   from here, so the design system (munsifim-design/tokens.css) can replace
+   this file without touching components. Light is default; dark via
+   [data-theme="dark"] on <html>. */
+:root {
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.875rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.125rem;
+  --fs-xl: 1.375rem;
+  --fs-2xl: 1.75rem;
+  --fs-3xl: 2.25rem;
+  --lh: 1.5;
+
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-5: 1.5rem;
+  --sp-6: 2rem;
+  --sp-7: 3rem;
+
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --maxw: 1200px;
+  --tap: 44px;
+
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #f0f2f5;
+  --text: #16181d;
+  --text-muted: #5b6270;
+  --border: #dde1e7;
+  --focus: #2f5bd3;
+
+  --accent: #3a4fd8;
+  --accent-text: #ffffff;
+  --accent-soft: #e6e9fb;
+
+  --ok: #1f7a4d;
+  --ok-soft: #e1f3e9;
+  --warn: #9a5b00;
+  --warn-soft: #fdf0d9;
+  --danger: #b3261e;
+  --danger-soft: #fbe5e3;
+  --info: #2f5bd3;
+  --info-soft: #e3eafc;
+  --locked: #8a909c;
+  --locked-soft: #eceef1;
+
+  --track-a: #3a4fd8;
+  --track-b: #1f7a4d;
+  --track-c: #a1520f;
+  --track-d: #7a3db8;
+  --track-e: #0f7a85;
+  --track-f: #b3261e;
+
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
+}
+
+[data-theme="dark"] {
+  --bg: #111318;
+  --surface: #1a1d24;
+  --surface-2: #232731;
+  --text: #e8eaef;
+  --text-muted: #a0a7b4;
+  --border: #2e333e;
+  --focus: #8ea6ff;
+
+  --accent: #8094ff;
+  --accent-text: #0d0f14;
+  --accent-soft: #262c4a;
+
+  --ok: #5fd39a;
+  --ok-soft: #173326;
+  --warn: #f0b45a;
+  --warn-soft: #3a2c14;
+  --danger: #ff8a80;
+  --danger-soft: #3d1c1a;
+  --info: #8ea6ff;
+  --info-soft: #1f2744;
+  --locked: #7d8494;
+  --locked-soft: #252932;
+
+  --track-a: #8094ff;
+  --track-b: #5fd39a;
+  --track-c: #f0a15a;
+  --track-d: #c49bff;
+  --track-e: #5ccfd9;
+  --track-f: #ff8a80;
+
+  --shadow: none;
+}
