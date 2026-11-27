@@ -421,6 +421,38 @@ impl Facts {
             .collect()
     }
 
+    /// Heatmap level per module (same order as `modules`): 0 not started,
+    /// 1 started, 2 half or more done, 3 waiting for a check, 4 all done.
+    pub fn heat_levels(&self, team: i64) -> Vec<u8> {
+        let members = self.members_of(team);
+        self.modules
+            .iter()
+            .map(|m| {
+                if members.is_empty() {
+                    return 0;
+                }
+                let st: Vec<Option<Stored>> = members
+                    .iter()
+                    .map(|u| self.progress.get(&(*u, m.id)).map(|p| p.0))
+                    .collect();
+                let done = st.iter().filter(|s| **s == Some(Stored::Done)).count();
+                let pending = st.iter().any(|s| *s == Some(Stored::Pending));
+                let started = st.iter().any(|s| s.is_some());
+                if done == members.len() {
+                    4
+                } else if pending {
+                    3
+                } else if done > 0 && done * 2 >= members.len() {
+                    2
+                } else if started {
+                    1
+                } else {
+                    0
+                }
+            })
+            .collect()
+    }
+
     /// Users that have overdue tasks (count) and users without activity for `days`.
     pub fn overdue_by_owner(&self) -> BTreeMap<(u8, i64), usize> {
         let mut out = BTreeMap::new();

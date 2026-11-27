@@ -2,6 +2,7 @@
 //! page guards, uploads, CSV export, migrations and demo seed.
 
 pub mod seed;
+pub mod xlsx;
 
 use app::ssr::auth::{self, AuthCtx, SESSION_COOKIE};
 use app::ssr::svc::tasks::{allowed_extension, FileMeta, MAX_UPLOAD_MB};
@@ -80,6 +81,9 @@ pub fn build_app(state: AppState) -> Router {
     Router::new()
         .route("/logout", post(logout))
         .route("/export/ranking.csv", get(export_csv))
+        .route("/export/ranking.xlsx", get(export_ranking_xlsx))
+        .route("/export/tasks.csv", get(export_tasks_csv))
+        .route("/export/tasks.xlsx", get(export_tasks_xlsx))
         .route(
             "/upload/task/{id}",
             post(upload).layer(DefaultBodyLimit::max(
@@ -191,7 +195,7 @@ pub fn page_rule(path: &str) -> Option<&'static [&'static str]> {
         || seg("/profile")
     {
         Some(MEMBER)
-    } else if seg("/settings") {
+    } else if seg("/settings") || seg("/notifications") || seg("/menu") {
         Some(ANY)
     } else {
         None
@@ -283,6 +287,63 @@ async fn export_csv(State(st): State<AppState>, req: Request) -> Response {
         )
             .into_response(),
         Err(e) => err_response(e),
+    }
+}
+
+fn file_response(bytes: Vec<u8>, mime: &'static str, name: &str) -> Response {
+    let mut res = Response::new(Body::from(bytes));
+    let h = res.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
+    if let Ok(v) = HeaderValue::from_str(&format!("attachment; filename=\"{name}\"")) {
+        h.insert(header::CONTENT_DISPOSITION, v);
+    }
+    res
+}
+
+async fn export_tasks_csv(State(st): State<AppState>, req: Request) -> Response {
+    let Some(ctx) = req.extensions().get::<AuthCtx>().cloned() else {
+        return err_response(AppError::Unauthorized);
+    };
+    match svc::admin::tasks_csv(&st.pool, &ctx).await {
+        Ok(csv) => file_response(
+            format!("\u{feff}{csv}").into_bytes(),
+            "text/csv; charset=utf-8",
+            "task-results.csv",
+        ),
+        Err(e) => err_response(e),
+    }
+}
+
+const XLSX_MIME: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+async fn export_ranking_xlsx(State(st): State<AppState>, req: Request) -> Response {
+    let Some(ctx) = req.extensions().get::<AuthCtx>().cloned() else {
+        return err_response(AppError::Unauthorized);
+    };
+    if !(ctx.is_coordinator() || ctx.is_mentor()) {
+        return err_response(AppError::Forbidden);
+    }
+    let data = match svc::learn::ranking(&st.pool, &ctx).await {
+        Ok(d) => d,
+        Err(e) => return err_response(e),
+    };
+    match xlsx::ranking(&data, &ctx.lang, &ctx.program_name) {
+        Ok(bytes) => file_response(bytes, XLSX_MIME, "ranking.xlsx"),
+        Err(e) => err_response(AppError::Internal(e)),
+    }
+}
+
+async fn export_tasks_xlsx(State(st): State<AppState>, req: Request) -> Response {
+    let Some(ctx) = req.extensions().get::<AuthCtx>().cloned() else {
+        return err_response(AppError::Unauthorized);
+    };
+    let rows = match svc::admin::task_results(&st.pool, &ctx).await {
+        Ok(r) => r,
+        Err(e) => return err_response(e),
+    };
+    match xlsx::tasks(&rows, &ctx.lang) {
+        Ok(bytes) => file_response(bytes, XLSX_MIME, "task-results.xlsx"),
+        Err(e) => err_response(AppError::Internal(e)),
     }
 }
 

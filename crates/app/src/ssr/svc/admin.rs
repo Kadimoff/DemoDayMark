@@ -37,7 +37,9 @@ pub async fn dashboard(pool: &PgPool, ctx: &AuthCtx) -> AppResult<Dashboard> {
         }
     }
     let mut at_risk = Vec::new();
+    let mut overdue = 0i64;
     for ((kind, id), n) in f.overdue_by_owner() {
+        overdue += n as i64;
         let name = if kind == 0 {
             f.team_name(id).unwrap_or_default()
         } else {
@@ -72,6 +74,69 @@ pub async fn dashboard(pool: &PgPool, ctx: &AuthCtx) -> AppResult<Dashboard> {
             });
         }
     }
+    // heatmap columns: modules grouped by track, then by column
+    let cols: Vec<(i64, String, String)> = sqlx::query_as(
+        "select m.id, m.title, t.name from modules m join tracks t on t.id = m.track_id
+          where m.program_id = $1 order by t.position, t.id, m.pos_x, m.pos_y, m.id",
+    )
+    .bind(p)
+    .fetch_all(pool)
+    .await?;
+    let heat_rows: Vec<(i64, String, Vec<f64>)> = f
+        .teams
+        .iter()
+        .map(|(id, n)| {
+            let lv = f.heat_levels(*id);
+            let vals = cols
+                .iter()
+                .map(|c| {
+                    f.modules
+                        .iter()
+                        .position(|m| m.id == c.0)
+                        .map(|i| lv[i] as f64)
+                        .unwrap_or(0.0)
+                })
+                .collect();
+            (*id, n.clone(), vals)
+        })
+        .collect();
+    let avg_progress = if f.participants.is_empty() || f.modules.is_empty() {
+        0.0
+    } else {
+        f.participants
+            .iter()
+            .map(|(u, _)| f.modules_done(*u) as f64 / f.modules.len() as f64)
+            .sum::<f64>()
+            / f.participants.len() as f64
+    };
+    let oldest: Option<(Option<chrono::DateTime<chrono::Utc>>,)> = sqlx::query_as(
+        "select min(s.submitted_at) from submissions s join tasks t on t.id = s.task_id
+          where t.program_id = $1 and not exists (select 1 from reviews r where r.submission_id = s.id)
+            and s.version = (select max(s2.version) from submissions s2 where s2.task_id = s.task_id
+                              and s2.owner_team_id is not distinct from s.owner_team_id
+                              and s2.owner_user_id is not distinct from s.owner_user_id)",
+    )
+    .bind(p)
+    .fetch_optional(pool)
+    .await?;
+    let oldest_wait_h = oldest
+        .and_then(|o| o.0)
+        .map(|t| (chrono::Utc::now() - t).num_hours().max(0))
+        .unwrap_or(0);
+    let mut gates_ready = 0i64;
+    for (tid, _) in &f.teams {
+        gates_ready += super::learn::team_gates(pool, &f, p, *tid)
+            .await?
+            .iter()
+            .filter(|g| g.state == "ready")
+            .count() as i64;
+    }
+    let (public, slug): (bool, String) = sqlx::query_as(
+        "select p.public_leaderboard, o.slug from programs p join orgs o on o.id = p.org_id where p.id = $1",
+    )
+    .bind(p)
+    .fetch_one(pool)
+    .await?;
     Ok(Dashboard {
         program_name: ctx.program_name.clone(),
         participants: f.participants.len() as i64,
@@ -80,14 +145,17 @@ pub async fn dashboard(pool: &PgPool, ctx: &AuthCtx) -> AppResult<Dashboard> {
         modules: f.modules.len() as i64,
         tasks: f.tasks.len() as i64,
         waiting_reviews: waiting,
-        heat_modules: f.modules.iter().map(|m| (m.id, m.title.clone())).collect(),
-        heat_rows: f
-            .teams
-            .iter()
-            .map(|(id, n)| (*id, n.clone(), f.heat(*id)))
-            .collect(),
+        heat_modules: cols.iter().map(|c| (c.0, c.1.clone())).collect(),
+        heat_late: heat_rows.iter().map(|_| vec![]).collect(),
+        heat_rows,
+        heat_cols: cols,
         at_risk,
-        recent: recent_activity(pool, p, None, 20).await?,
+        recent: recent_activity(pool, p, None, 12).await?,
+        avg_progress,
+        overdue,
+        oldest_wait_h,
+        gates_ready,
+        public_url: public.then(|| format!("/o/{slug}/p/{p}/reytinq")),
     })
 }
 
@@ -116,8 +184,21 @@ pub async fn programs(pool: &PgPool, ctx: &AuthCtx) -> AppResult<ProgramsData> {
         .find(|r| Some(r.0) == ctx.program_id)
         .and_then(|r| serde_json::from_value(r.6.clone()).ok())
         .unwrap_or_default();
+    let public: Vec<(i64, bool)> =
+        sqlx::query_as("select id, public_leaderboard from programs where org_id = $1")
+            .bind(org)
+            .fetch_all(pool)
+            .await?;
+    let (org_slug,): (String,) = sqlx::query_as("select slug from orgs where id = $1")
+        .bind(org)
+        .fetch_one(pool)
+        .await?;
     let d = |x: Option<NaiveDate>| {
         x.map(|d| d.format("%d.%m.%Y").to_string())
+            .unwrap_or_default()
+    };
+    let iso = |x: Option<NaiveDate>| {
+        x.map(|d| d.format("%Y-%m-%d").to_string())
             .unwrap_or_default()
     };
     Ok(ProgramsData {
@@ -125,15 +206,19 @@ pub async fn programs(pool: &PgPool, ctx: &AuthCtx) -> AppResult<ProgramsData> {
             .into_iter()
             .map(|(id, name, kind, s, e, status, _)| ProgramDto {
                 current: Some(id) == ctx.program_id,
+                public_leaderboard: public.iter().any(|x| x.0 == id && x.1),
                 id,
                 name,
                 kind,
                 starts_on: d(s),
                 ends_on: d(e),
+                starts_iso: iso(s),
+                ends_iso: iso(e),
                 status,
             })
             .collect(),
         weights,
+        org_slug,
     })
 }
 
@@ -258,8 +343,9 @@ pub async fn map_admin(pool: &PgPool, ctx: &AuthCtx) -> AppResult<MapAdmin> {
     .bind(p)
     .fetch_all(pool)
     .await?;
-    let items: Vec<(i64, i64, String, String)> = sqlx::query_as(
-        "select i.module_id, i.id, i.kind, i.title from module_items i join modules m on m.id = i.module_id
+    #[allow(clippy::type_complexity)]
+    let items: Vec<(i64, i64, String, String, String, Option<String>, Option<serde_json::Value>)> = sqlx::query_as(
+        "select i.module_id, i.id, i.kind, i.title, i.body, i.url, i.quiz from module_items i join modules m on m.id = i.module_id
           where m.program_id = $1 order by i.position, i.id",
     )
     .bind(p)
@@ -273,8 +359,18 @@ pub async fn map_admin(pool: &PgPool, ctx: &AuthCtx) -> AppResult<MapAdmin> {
     .bind(p)
     .fetch_all(pool)
     .await?;
+    let learners: Vec<(i64, i64)> = sqlx::query_as(
+        "select mp.module_id, count(*) from module_progress mp join modules m on m.id = mp.module_id
+          where m.program_id = $1 group by mp.module_id",
+    )
+    .bind(p)
+    .fetch_all(pool)
+    .await?;
+    let edges: Vec<(i64, i64)> = pre.iter().map(|r| (r.0, r.1)).collect();
     let en = ctx.lang == "en";
     Ok(MapAdmin {
+        edges,
+        gates: super::learn::map_gates(pool, p, None).await?,
         skills: skills
             .into_iter()
             .map(|(id, code, az, e)| SkillDto {
@@ -309,8 +405,23 @@ pub async fn map_admin(pool: &PgPool, ctx: &AuthCtx) -> AppResult<MapAdmin> {
                             id: r.1,
                             kind: r.2.clone(),
                             title: r.3.clone(),
+                            body: r.4.clone(),
+                            url: r.5.clone(),
+                            options: r
+                                .6
+                                .as_ref()
+                                .and_then(|q| q.get("options").cloned())
+                                .and_then(|o| serde_json::from_value::<Vec<String>>(o).ok())
+                                .unwrap_or_default(),
+                            answer: r
+                                .6
+                                .as_ref()
+                                .and_then(|q| q.get("answer"))
+                                .and_then(|a| a.as_u64())
+                                .map(|a| a as usize),
                         })
                         .collect(),
+                    learners: learners.iter().find(|x| x.0 == id).map(|x| x.1).unwrap_or(0),
                     skill_weights: sw
                         .iter()
                         .filter(|r| r.0 == id)
@@ -578,11 +689,13 @@ pub async fn set_skill_weight(
 
 pub async fn tasks_admin(pool: &PgPool, ctx: &AuthCtx) -> AppResult<TasksAdmin> {
     let p = coord(ctx)?;
-    let rows: Vec<(i64, String, String, Option<String>, Option<String>, Option<i64>, f64, Option<String>, i64, i64)> =
+    #[allow(clippy::type_complexity)]
+    let rows: Vec<(i64, String, String, Option<String>, Option<String>, Option<i64>, f64, Option<String>, i64, i64, String, Option<i64>, Option<i64>, Option<i64>, String)> =
         sqlx::query_as(
             "select t.id, t.title, t.assignee_kind, tm.name, u.full_name, extract(epoch from t.due_at)::bigint, t.weight, r.name,
                     (select count(*) from submissions s where s.task_id = t.id),
-                    (select count(*) from reviews rv join submissions s on s.id = rv.submission_id where s.task_id = t.id)
+                    (select count(*) from reviews rv join submissions s on s.id = rv.submission_id where s.task_id = t.id),
+                    t.description, t.team_id, t.user_id, t.rubric_id, t.submission_kind
                from tasks t left join teams tm on tm.id = t.team_id left join users u on u.id = t.user_id
                left join rubrics r on r.id = t.rubric_id
               where t.program_id = $1 order by t.due_at nulls last, t.id",
@@ -597,10 +710,20 @@ pub async fn tasks_admin(pool: &PgPool, ctx: &AuthCtx) -> AppResult<TasksAdmin> 
             .await?;
     let mut rdto = Vec::new();
     for (id, name) in rubrics {
+        let (tasks, reviews): (i64, i64) = sqlx::query_as(
+            "select (select count(*) from tasks where rubric_id = $1),
+                    (select count(*) from reviews rv join submissions s on s.id = rv.submission_id
+                       join tasks t on t.id = s.task_id where t.rubric_id = $1)",
+        )
+        .bind(id)
+        .fetch_one(pool)
+        .await?;
         rdto.push(RubricDto {
             id,
             name,
             criteria: super::tasks::criteria(pool, Some(id)).await?,
+            tasks,
+            frozen: reviews > 0,
         });
     }
     let teams: Vec<(i64, String)> =
@@ -619,7 +742,7 @@ pub async fn tasks_admin(pool: &PgPool, ctx: &AuthCtx) -> AppResult<TasksAdmin> 
         tasks: rows
             .into_iter()
             .map(
-                |(id, title, kind, team, user, due, weight, rubric, subs, reviewed)| AdminTask {
+                |(id, title, kind, team, user, due, weight, rubric, subs, reviewed, description, team_id, user_id, rubric_id, submission_kind)| AdminTask {
                     id,
                     title,
                     assignee: match kind.as_str() {
@@ -627,11 +750,23 @@ pub async fn tasks_admin(pool: &PgPool, ctx: &AuthCtx) -> AppResult<TasksAdmin> 
                         "user" => user.unwrap_or_default(),
                         _ => "*".into(),
                     },
+                    assignee_key: match kind.as_str() {
+                        "team" => format!("team:{}", team_id.unwrap_or(0)),
+                        "user" => format!("user:{}", user_id.unwrap_or(0)),
+                        _ => "all".into(),
+                    },
+                    due_local: due
+                        .and_then(|d| chrono::DateTime::<chrono::Utc>::from_timestamp(d, 0))
+                        .map(|d| d.with_timezone(&super::tz()).format("%Y-%m-%dT%H:%M").to_string())
+                        .unwrap_or_default(),
                     due: fmt_epoch(due),
                     weight,
                     rubric,
                     submissions: subs,
                     reviewed,
+                    description,
+                    rubric_id,
+                    submission_kind,
                 },
             )
             .collect(),
@@ -774,6 +909,8 @@ pub async fn create_task(
     .fetch_one(pool)
     .await?;
     log_activity(pool, ctx, "task_created", &title).await;
+    let users = super::notify::task_users(pool, p, id).await?;
+    super::notify::push(pool, &users, Some(p), "task_new", &title, &format!("/tasks/{id}")).await;
     Ok(id)
 }
 
@@ -791,28 +928,67 @@ pub async fn people(pool: &PgPool, ctx: &AuthCtx) -> AppResult<PeopleAdmin> {
     .bind(p)
     .fetch_all(pool)
     .await?;
-    let teams: Vec<(i64, String, i64)> = sqlx::query_as(
-        "select t.id, t.name, (select count(*) from team_members tm where tm.team_id = t.id) from teams t
-          where t.program_id = $1 order by t.name",
+    let teams: Vec<(i64, String, i64, i64)> = sqlx::query_as(
+        "select t.id, t.name, (select count(*) from team_members tm where tm.team_id = t.id),
+                (select count(*) from tasks k where k.team_id = t.id)
+           from teams t where t.program_id = $1 order by t.name",
     )
     .bind(p)
     .fetch_all(pool)
     .await?;
-    let ma: Vec<(i64, String)> = sqlx::query_as(
-        "select ma.team_id, u.full_name from mentor_assignments ma join users u on u.id = ma.mentor_id
+    let ma: Vec<(i64, i64, String)> = sqlx::query_as(
+        "select ma.team_id, u.id, u.full_name from mentor_assignments ma join users u on u.id = ma.mentor_id
           where ma.program_id = $1 order by u.full_name",
     )
     .bind(p)
     .fetch_all(pool)
     .await?;
-    let invites: Vec<(String, String, Option<String>, i32, i32)> = sqlx::query_as(
-        "select i.code, i.role, t.name, i.uses, i.max_uses from invites i left join teams t on t.id = i.team_id
+    let invites: Vec<(i64, String, String, Option<String>, i32, i32)> = sqlx::query_as(
+        "select i.id, i.code, i.role, t.name, i.uses, i.max_uses from invites i left join teams t on t.id = i.team_id
           where i.program_id = $1 order by i.created_at desc",
     )
     .bind(p)
     .fetch_all(pool)
     .await?;
+    let ms: Vec<(i64, String, i64)> = sqlx::query_as(
+        "select m.id, m.title, (select count(*) from milestone_status s where s.milestone_id = m.id)
+           from milestones m where m.program_id = $1 order by m.position, m.id",
+    )
+    .bind(p)
+    .fetch_all(pool)
+    .await?;
+    let reqs: Vec<(i64, Option<i64>, Option<i64>)> = sqlx::query_as(
+        "select r.milestone_id, r.module_id, r.task_id from milestone_requirements r
+           join milestones m on m.id = r.milestone_id where m.program_id = $1 order by r.id",
+    )
+    .bind(p)
+    .fetch_all(pool)
+    .await?;
+    let modules: Vec<(i64, String)> = sqlx::query_as(
+        "select m.id, m.title from modules m join tracks t on t.id = m.track_id
+          where m.program_id = $1 order by t.position, m.pos_x, m.id",
+    )
+    .bind(p)
+    .fetch_all(pool)
+    .await?;
+    let tasks: Vec<(i64, String)> =
+        sqlx::query_as("select id, title from tasks where program_id = $1 order by due_at nulls last, id")
+            .bind(p)
+            .fetch_all(pool)
+            .await?;
     Ok(PeopleAdmin {
+        milestones: ms
+            .into_iter()
+            .map(|(id, title, passed)| MilestoneAdmin {
+                modules: reqs.iter().filter(|r| r.0 == id).filter_map(|r| r.1).collect(),
+                tasks: reqs.iter().filter(|r| r.0 == id).filter_map(|r| r.2).collect(),
+                id,
+                title,
+                passed,
+            })
+            .collect(),
+        modules,
+        tasks,
         mentors: members
             .iter()
             .filter(|m| m.3 == "mentor")
@@ -835,20 +1011,22 @@ pub async fn people(pool: &PgPool, ctx: &AuthCtx) -> AppResult<PeopleAdmin> {
             .collect(),
         teams: teams
             .into_iter()
-            .map(|(id, name, members)| TeamAdmin {
+            .map(|(id, name, members, tasks)| TeamAdmin {
                 mentors: ma
                     .iter()
                     .filter(|m| m.0 == id)
-                    .map(|m| m.1.clone())
+                    .map(|m| (m.1, m.2.clone()))
                     .collect(),
                 id,
                 name,
                 members,
+                tasks,
             })
             .collect(),
         invites: invites
             .into_iter()
-            .map(|(code, role, team, uses, max_uses)| InviteDto {
+            .map(|(id, code, role, team, uses, max_uses)| InviteDto {
+                id,
                 code,
                 role,
                 team,
@@ -1018,6 +1196,753 @@ pub async fn create_milestone(
             .await?;
     }
     Ok(id)
+}
+
+// ---- F2: editing and guarded deletes ----
+
+/// Edit name, type, dates and the public leaderboard switch of a programme.
+#[allow(clippy::too_many_arguments)]
+pub async fn update_program(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    program_id: i64,
+    name: &str,
+    kind: &str,
+    starts_on: &str,
+    ends_on: &str,
+    public_leaderboard: bool,
+) -> AppResult<()> {
+    ctx.require_coordinator()?;
+    let name = required(name, "err.name_required")?;
+    let kind = match kind {
+        "incubation" | "acceleration" | "hackathon" | "practicum" | "bootcamp" => kind,
+        _ => "incubation",
+    };
+    let pd = |s: &str| NaiveDate::parse_from_str(s.trim(), "%Y-%m-%d").ok();
+    let (s, e) = (pd(starts_on), pd(ends_on));
+    if let (Some(a), Some(b)) = (s, e) {
+        if b < a {
+            return Err(AppError::Bad("err.bad_dates"));
+        }
+    }
+    let r = sqlx::query(
+        "update programs set name = $1, kind = $2, starts_on = $3, ends_on = $4, public_leaderboard = $5
+          where id = $6 and org_id = $7",
+    )
+    .bind(&name)
+    .bind(kind)
+    .bind(s)
+    .bind(e)
+    .bind(public_leaderboard)
+    .bind(program_id)
+    .bind(ctx.org()?)
+    .execute(pool)
+    .await?;
+    if r.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+    log_activity(pool, ctx, "program_updated", &name).await;
+    Ok(())
+}
+
+pub async fn rename_track(pool: &PgPool, ctx: &AuthCtx, track_id: i64, name: &str) -> AppResult<()> {
+    let p = coord_w(ctx)?;
+    let name = required(name, "err.name_required")?;
+    let r = sqlx::query("update tracks set name = $1 where id = $2 and program_id = $3")
+        .bind(&name)
+        .bind(track_id)
+        .bind(p)
+        .execute(pool)
+        .await?;
+    if r.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+    Ok(())
+}
+
+/// Delete a track; only when it has no modules.
+pub async fn delete_track(pool: &PgPool, ctx: &AuthCtx, track_id: i64) -> AppResult<()> {
+    let p = coord_w(ctx)?;
+    track_in_program(pool, p, track_id).await?;
+    let (n,): (i64,) = sqlx::query_as("select count(*) from modules where track_id = $1")
+        .bind(track_id)
+        .fetch_one(pool)
+        .await?;
+    if n > 0 {
+        return Err(AppError::Bad("err.track_not_empty"));
+    }
+    sqlx::query("delete from tracks where id = $1")
+        .bind(track_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// Move a track one place up or down.
+pub async fn move_track(pool: &PgPool, ctx: &AuthCtx, track_id: i64, up: bool) -> AppResult<()> {
+    let p = coord_w(ctx)?;
+    track_in_program(pool, p, track_id).await?;
+    let list: Vec<(i64,)> =
+        sqlx::query_as("select id from tracks where program_id = $1 order by position, id")
+            .bind(p)
+            .fetch_all(pool)
+            .await?;
+    let mut ids: Vec<i64> = list.into_iter().map(|x| x.0).collect();
+    let i = ids.iter().position(|x| *x == track_id).ok_or(AppError::NotFound)?;
+    let j = if up { i.checked_sub(1) } else { (i + 1 < ids.len()).then_some(i + 1) };
+    if let Some(j) = j {
+        ids.swap(i, j);
+    }
+    let mut tx = pool.begin().await?;
+    for (pos, id) in ids.iter().enumerate() {
+        sqlx::query("update tracks set position = $1 where id = $2")
+            .bind(pos as i32)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Delete a module nobody has started yet (items, prerequisites and weights go with it).
+pub async fn delete_module(pool: &PgPool, ctx: &AuthCtx, module_id: i64) -> AppResult<()> {
+    let p = coord_w(ctx)?;
+    module_in_program(pool, p, module_id).await?;
+    let (n,): (i64,) = sqlx::query_as("select count(*) from module_progress where module_id = $1")
+        .bind(module_id)
+        .fetch_one(pool)
+        .await?;
+    if n > 0 {
+        return Err(AppError::Bad("err.module_in_use"));
+    }
+    let (title,): (String,) = sqlx::query_as("delete from modules where id = $1 returning title")
+        .bind(module_id)
+        .fetch_one(pool)
+        .await?;
+    log_activity(pool, ctx, "module_deleted", &title).await;
+    Ok(())
+}
+
+/// Place a module on the map grid (drag and drop or keyboard moves).
+pub async fn move_module(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    module_id: i64,
+    track_id: i64,
+    x: i32,
+    y: i32,
+) -> AppResult<()> {
+    let p = coord_w(ctx)?;
+    module_in_program(pool, p, module_id).await?;
+    track_in_program(pool, p, track_id).await?;
+    if !(0..=40).contains(&x) || !(0..=40).contains(&y) {
+        return Err(AppError::Bad("err.bad_number"));
+    }
+    sqlx::query("update modules set track_id = $1, pos_x = $2, pos_y = $3 where id = $4")
+        .bind(track_id)
+        .bind(x)
+        .bind(y)
+        .bind(module_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// Item in the caller's programme: returns (module id, kind).
+async fn item_in_program(pool: &PgPool, p: i64, item_id: i64) -> AppResult<(i64, String)> {
+    sqlx::query_as(
+        "select i.module_id, i.kind from module_items i join modules m on m.id = i.module_id
+          where i.id = $1 and m.program_id = $2",
+    )
+    .bind(item_id)
+    .bind(p)
+    .fetch_optional(pool)
+    .await?
+    .ok_or(AppError::NotFound)
+}
+
+/// Edit a topic, material or practical item.
+pub async fn update_item(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    item_id: i64,
+    title: &str,
+    body: &str,
+    url: Option<String>,
+) -> AppResult<()> {
+    let p = coord_w(ctx)?;
+    item_in_program(pool, p, item_id).await?;
+    let title = required(title, "err.title_required")?;
+    let url = match super::opt_text(url) {
+        Some(u) => Some(super::valid_url(&u)?),
+        None => None,
+    };
+    sqlx::query("update module_items set title = $1, body = $2, url = $3 where id = $4")
+        .bind(&title)
+        .bind(body.trim())
+        .bind(&url)
+        .bind(item_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// Move an item one place up or down inside its module.
+pub async fn move_item(pool: &PgPool, ctx: &AuthCtx, item_id: i64, up: bool) -> AppResult<()> {
+    let p = coord_w(ctx)?;
+    let (module_id, _) = item_in_program(pool, p, item_id).await?;
+    let list: Vec<(i64,)> =
+        sqlx::query_as("select id from module_items where module_id = $1 order by position, id")
+            .bind(module_id)
+            .fetch_all(pool)
+            .await?;
+    let mut ids: Vec<i64> = list.into_iter().map(|x| x.0).collect();
+    let i = ids.iter().position(|x| *x == item_id).ok_or(AppError::NotFound)?;
+    let j = if up { i.checked_sub(1) } else { (i + 1 < ids.len()).then_some(i + 1) };
+    if let Some(j) = j {
+        ids.swap(i, j);
+    }
+    let mut tx = pool.begin().await?;
+    for (pos, id) in ids.iter().enumerate() {
+        sqlx::query("update module_items set position = $1 where id = $2")
+            .bind(pos as i32 + 1)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Create or edit a quiz question: options in order, `answer` is 0-based.
+pub async fn save_quiz_item(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    module_id: i64,
+    item_id: Option<i64>,
+    question: &str,
+    options: Vec<String>,
+    answer: usize,
+) -> AppResult<i64> {
+    let p = coord_w(ctx)?;
+    module_in_program(pool, p, module_id).await?;
+    let question = required(question, "err.title_required")?;
+    let opts: Vec<String> = options
+        .into_iter()
+        .map(|o| o.trim().chars().take(500).collect::<String>())
+        .filter(|o| !o.is_empty())
+        .collect();
+    if opts.len() < 2 || opts.len() > 10 || answer >= opts.len() {
+        return Err(AppError::Bad("err.bad_quiz"));
+    }
+    let quiz = serde_json::json!({ "options": opts, "answer": answer });
+    match item_id {
+        Some(id) => {
+            let (m, kind) = item_in_program(pool, p, id).await?;
+            if m != module_id || kind != "quiz" {
+                return Err(AppError::NotFound);
+            }
+            sqlx::query("update module_items set title = $1, quiz = $2 where id = $3")
+                .bind(&question)
+                .bind(quiz)
+                .bind(id)
+                .execute(pool)
+                .await?;
+            Ok(id)
+        }
+        None => {
+            let (id,): (i64,) = sqlx::query_as(
+                "insert into module_items (module_id, kind, title, quiz, position)
+                 values ($1, 'quiz', $2, $3, (select coalesce(max(position), 0) + 1 from module_items where module_id = $1))
+                 returning id",
+            )
+            .bind(module_id)
+            .bind(&question)
+            .bind(quiz)
+            .fetch_one(pool)
+            .await?;
+            Ok(id)
+        }
+    }
+}
+
+/// Validate rubric criteria rows from the editor.
+pub fn check_criteria(rows: &[CriterionInput]) -> AppResult<Vec<(String, i32, f64)>> {
+    let out: Vec<(String, i32, f64)> = rows
+        .iter()
+        .filter(|c| !c.title.trim().is_empty())
+        .map(|c| (c.title.trim().chars().take(300).collect(), c.max_score, c.weight))
+        .collect();
+    if out.is_empty()
+        || out
+            .iter()
+            .any(|(_, m, w)| !(1..=100).contains(m) || !w.is_finite() || !(0.0..=100.0).contains(w))
+    {
+        return Err(AppError::Bad("err.bad_criteria"));
+    }
+    Ok(out)
+}
+
+/// Create (id None) or edit a rubric. Criteria of a rubric that already
+/// scored reviews stay fixed; only its name can change then.
+pub async fn save_rubric(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    rubric_id: Option<i64>,
+    name: &str,
+    criteria: Vec<CriterionInput>,
+) -> AppResult<i64> {
+    let p = coord_w(ctx)?;
+    let name = required(name, "err.name_required")?;
+    let crit = check_criteria(&criteria)?;
+    let mut tx = pool.begin().await?;
+    let id = match rubric_id {
+        Some(id) => {
+            let ok: Option<(i64,)> =
+                sqlx::query_as("select id from rubrics where id = $1 and program_id = $2")
+                    .bind(id)
+                    .bind(p)
+                    .fetch_optional(&mut *tx)
+                    .await?;
+            ok.ok_or(AppError::NotFound)?;
+            sqlx::query("update rubrics set name = $1 where id = $2")
+                .bind(&name)
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+            let current: Vec<(i64, String, i32, f64)> = sqlx::query_as(
+                "select id, title, max_score, weight from rubric_criteria where rubric_id = $1 order by position, id",
+            )
+            .bind(id)
+            .fetch_all(&mut *tx)
+            .await?;
+            let same = current.len() == crit.len()
+                && current
+                    .iter()
+                    .zip(&crit)
+                    .all(|(a, b)| a.1 == b.0 && a.2 == b.1 && (a.3 - b.2).abs() < 1e-9);
+            if !same {
+                let (reviews,): (i64,) = sqlx::query_as(
+                    "select count(*) from reviews rv join submissions s on s.id = rv.submission_id
+                       join tasks t on t.id = s.task_id where t.rubric_id = $1",
+                )
+                .bind(id)
+                .fetch_one(&mut *tx)
+                .await?;
+                if reviews > 0 {
+                    return Err(AppError::Bad("err.rubric_frozen"));
+                }
+                sqlx::query("delete from rubric_criteria where rubric_id = $1")
+                    .bind(id)
+                    .execute(&mut *tx)
+                    .await?;
+                for (i, (t, m, w)) in crit.iter().enumerate() {
+                    sqlx::query("insert into rubric_criteria (rubric_id, title, max_score, weight, position) values ($1, $2, $3, $4, $5)")
+                        .bind(id)
+                        .bind(t)
+                        .bind(m)
+                        .bind(w)
+                        .bind(i as i32)
+                        .execute(&mut *tx)
+                        .await?;
+                }
+            }
+            id
+        }
+        None => {
+            let (id,): (i64,) =
+                sqlx::query_as("insert into rubrics (program_id, name) values ($1, $2) returning id")
+                    .bind(p)
+                    .bind(&name)
+                    .fetch_one(&mut *tx)
+                    .await?;
+            for (i, (t, m, w)) in crit.iter().enumerate() {
+                sqlx::query("insert into rubric_criteria (rubric_id, title, max_score, weight, position) values ($1, $2, $3, $4, $5)")
+                    .bind(id)
+                    .bind(t)
+                    .bind(m)
+                    .bind(w)
+                    .bind(i as i32)
+                    .execute(&mut *tx)
+                    .await?;
+            }
+            id
+        }
+    };
+    tx.commit().await?;
+    Ok(id)
+}
+
+/// Delete a rubric that no task uses.
+pub async fn delete_rubric(pool: &PgPool, ctx: &AuthCtx, rubric_id: i64) -> AppResult<()> {
+    let p = coord_w(ctx)?;
+    let ok: Option<(i64,)> = sqlx::query_as("select id from rubrics where id = $1 and program_id = $2")
+        .bind(rubric_id)
+        .bind(p)
+        .fetch_optional(pool)
+        .await?;
+    ok.ok_or(AppError::NotFound)?;
+    let (n,): (i64,) = sqlx::query_as("select count(*) from tasks where rubric_id = $1")
+        .bind(rubric_id)
+        .fetch_one(pool)
+        .await?;
+    if n > 0 {
+        return Err(AppError::Bad("err.rubric_in_use"));
+    }
+    sqlx::query("delete from rubrics where id = $1")
+        .bind(rubric_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+async fn task_in_program(pool: &PgPool, p: i64, task_id: i64) -> AppResult<(String, i64)> {
+    sqlx::query_as(
+        "select t.title, (select count(*) from submissions s where s.task_id = t.id)
+           from tasks t where t.id = $1 and t.program_id = $2",
+    )
+    .bind(task_id)
+    .bind(p)
+    .fetch_optional(pool)
+    .await?
+    .ok_or(AppError::NotFound)
+}
+
+/// Edit a task. The assignee can change only while nothing was handed in.
+#[allow(clippy::too_many_arguments)]
+pub async fn update_task(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    task_id: i64,
+    title: &str,
+    description: &str,
+    assignee: &str,
+    due: &str,
+    weight: f64,
+    rubric_id: Option<i64>,
+    submission_kind: &str,
+) -> AppResult<()> {
+    let p = coord_w(ctx)?;
+    let (_, subs) = task_in_program(pool, p, task_id).await?;
+    let title = required(title, "err.title_required")?;
+    let (kind, team, user) = match assignee.split_once(':') {
+        Some(("team", id)) => {
+            let id: i64 = id.parse().map_err(|_| AppError::Bad("err.bad_assignee"))?;
+            ensure_team(pool, ctx, id).await?;
+            ("team", Some(id), None)
+        }
+        Some(("user", id)) => {
+            let id: i64 = id.parse().map_err(|_| AppError::Bad("err.bad_assignee"))?;
+            if ensure_member(pool, ctx, id).await? != "participant" {
+                return Err(AppError::Bad("err.bad_assignee"));
+            }
+            ("user", None, Some(id))
+        }
+        _ if assignee == "all" => ("all", None, None),
+        _ => return Err(AppError::Bad("err.bad_assignee")),
+    };
+    let (cur_kind, cur_team, cur_user): (String, Option<i64>, Option<i64>) =
+        sqlx::query_as("select assignee_kind, team_id, user_id from tasks where id = $1")
+            .bind(task_id)
+            .fetch_one(pool)
+            .await?;
+    if subs > 0 && (cur_kind != kind || cur_team != team || cur_user != user) {
+        return Err(AppError::Bad("err.task_has_work"));
+    }
+    if let Some(r) = rubric_id {
+        let ok: Option<(i64,)> = sqlx::query_as("select id from rubrics where id = $1 and program_id = $2")
+            .bind(r)
+            .bind(p)
+            .fetch_optional(pool)
+            .await?;
+        ok.ok_or(AppError::NotFound)?;
+    }
+    if !weight.is_finite() || !(0.0..=100.0).contains(&weight) {
+        return Err(AppError::Bad("err.bad_number"));
+    }
+    let sk = match submission_kind {
+        "link" | "text" | "file" => submission_kind,
+        _ => "any",
+    };
+    sqlx::query(
+        "update tasks set title = $1, description = $2, assignee_kind = $3, team_id = $4, user_id = $5,
+                due_at = $6, weight = $7, rubric_id = $8, submission_kind = $9 where id = $10",
+    )
+    .bind(&title)
+    .bind(description.trim())
+    .bind(kind)
+    .bind(team)
+    .bind(user)
+    .bind(parse_local_dt(due))
+    .bind(weight)
+    .bind(rubric_id)
+    .bind(sk)
+    .bind(task_id)
+    .execute(pool)
+    .await?;
+    log_activity(pool, ctx, "task_updated", &title).await;
+    Ok(())
+}
+
+/// Delete a task that has no hand-ins yet.
+pub async fn delete_task(pool: &PgPool, ctx: &AuthCtx, task_id: i64) -> AppResult<()> {
+    let p = coord_w(ctx)?;
+    let (title, subs) = task_in_program(pool, p, task_id).await?;
+    if subs > 0 {
+        return Err(AppError::Bad("err.task_has_work"));
+    }
+    sqlx::query("delete from tasks where id = $1")
+        .bind(task_id)
+        .execute(pool)
+        .await?;
+    log_activity(pool, ctx, "task_deleted", &title).await;
+    Ok(())
+}
+
+pub async fn rename_team(pool: &PgPool, ctx: &AuthCtx, team_id: i64, name: &str) -> AppResult<()> {
+    let p = coord_w(ctx)?;
+    ensure_team(pool, ctx, team_id).await?;
+    let name = required(name, "err.name_required")?;
+    sqlx::query("update teams set name = $1 where id = $2 and program_id = $3")
+        .bind(&name)
+        .bind(team_id)
+        .bind(p)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// Delete an empty team: no members, no team tasks, no hand-ins.
+pub async fn delete_team(pool: &PgPool, ctx: &AuthCtx, team_id: i64) -> AppResult<()> {
+    coord_w(ctx)?;
+    let name = ensure_team(pool, ctx, team_id).await?;
+    let (members, tasks, subs): (i64, i64, i64) = sqlx::query_as(
+        "select (select count(*) from team_members where team_id = $1),
+                (select count(*) from tasks where team_id = $1),
+                (select count(*) from submissions where owner_team_id = $1)",
+    )
+    .bind(team_id)
+    .fetch_one(pool)
+    .await?;
+    if members + tasks + subs > 0 {
+        return Err(AppError::Bad("err.team_not_empty"));
+    }
+    sqlx::query("delete from teams where id = $1")
+        .bind(team_id)
+        .execute(pool)
+        .await?;
+    log_activity(pool, ctx, "team_deleted", &name).await;
+    Ok(())
+}
+
+/// Revoke an invite (people who joined with it stay).
+pub async fn delete_invite(pool: &PgPool, ctx: &AuthCtx, invite_id: i64) -> AppResult<()> {
+    let p = coord_w(ctx)?;
+    let r = sqlx::query("delete from invites where id = $1 and program_id = $2")
+        .bind(invite_id)
+        .bind(p)
+        .execute(pool)
+        .await?;
+    if r.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+    Ok(())
+}
+
+async fn check_requirements(pool: &PgPool, p: i64, modules: &[i64], tasks: &[i64]) -> AppResult<()> {
+    for m in modules {
+        module_in_program(pool, p, *m).await?;
+    }
+    for t in tasks {
+        task_in_program(pool, p, *t).await?;
+    }
+    Ok(())
+}
+
+/// Create (id None) or edit a milestone gate with its required modules and tasks.
+pub async fn save_milestone(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    milestone_id: Option<i64>,
+    title: &str,
+    modules: &[i64],
+    tasks: &[i64],
+) -> AppResult<i64> {
+    let p = coord_w(ctx)?;
+    let title = required(title, "err.title_required")?;
+    check_requirements(pool, p, modules, tasks).await?;
+    let mut tx = pool.begin().await?;
+    let id = match milestone_id {
+        Some(id) => {
+            let r = sqlx::query("update milestones set title = $1 where id = $2 and program_id = $3")
+                .bind(&title)
+                .bind(id)
+                .bind(p)
+                .execute(&mut *tx)
+                .await?;
+            if r.rows_affected() == 0 {
+                return Err(AppError::NotFound);
+            }
+            sqlx::query("delete from milestone_requirements where milestone_id = $1")
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+            id
+        }
+        None => {
+            let (id,): (i64,) = sqlx::query_as(
+                "insert into milestones (program_id, title, position)
+                 values ($1, $2, (select coalesce(max(position), 0) + 1 from milestones where program_id = $1)) returning id",
+            )
+            .bind(p)
+            .bind(&title)
+            .fetch_one(&mut *tx)
+            .await?;
+            id
+        }
+    };
+    for m in modules {
+        sqlx::query("insert into milestone_requirements (milestone_id, module_id) values ($1, $2)")
+            .bind(id)
+            .bind(m)
+            .execute(&mut *tx)
+            .await?;
+    }
+    for t in tasks {
+        sqlx::query("insert into milestone_requirements (milestone_id, task_id) values ($1, $2)")
+            .bind(id)
+            .bind(t)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    Ok(id)
+}
+
+pub async fn delete_milestone(pool: &PgPool, ctx: &AuthCtx, milestone_id: i64) -> AppResult<()> {
+    let p = coord_w(ctx)?;
+    let r = sqlx::query("delete from milestones where id = $1 and program_id = $2")
+        .bind(milestone_id)
+        .bind(p)
+        .execute(pool)
+        .await?;
+    if r.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+    Ok(())
+}
+
+/// One row per task and owner: what was handed in and how it was scored.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TaskResultRow {
+    pub task: String,
+    pub owner_kind: String,
+    pub owner: String,
+    pub due: String,
+    pub status: String,
+    pub versions: i32,
+    pub first_at: String,
+    pub on_time: Option<bool>,
+    pub quality: Option<f64>,
+    pub weight: f64,
+}
+
+/// Task results for exports (coordinators and mentors; mentors see their teams).
+pub async fn task_results(pool: &PgPool, ctx: &AuthCtx) -> AppResult<Vec<TaskResultRow>> {
+    if !(ctx.is_coordinator() || ctx.is_mentor()) {
+        return Err(AppError::Forbidden);
+    }
+    let p = ctx.program()?;
+    let f = Facts::load(pool, p).await?;
+    let mine = if ctx.is_mentor() {
+        Some(super::mentor_team_ids(pool, p, ctx.user_id).await?)
+    } else {
+        None
+    };
+    let mut out = Vec::new();
+    for t in &f.tasks {
+        let owners: Vec<super::facts::Owner> = match t.kind.as_str() {
+            "team" => t.team_id.into_iter().map(super::facts::Owner::Team).collect(),
+            "user" => t.user_id.into_iter().map(super::facts::Owner::User).collect(),
+            _ => {
+                let mut v: Vec<super::facts::Owner> =
+                    f.teams.iter().map(|x| super::facts::Owner::Team(x.0)).collect();
+                v.extend(
+                    f.participants
+                        .iter()
+                        .filter(|u| !f.team_of.contains_key(&u.0))
+                        .map(|u| super::facts::Owner::User(u.0)),
+                );
+                v
+            }
+        };
+        for o in owners {
+            let (kind, name, team) = match o {
+                super::facts::Owner::Team(x) => ("team", f.team_name(x).unwrap_or_default(), Some(x)),
+                super::facts::Owner::User(u) => (
+                    "person",
+                    f.participants
+                        .iter()
+                        .find(|p| p.0 == u)
+                        .map(|p| p.1.clone())
+                        .unwrap_or_default(),
+                    f.team_of.get(&u).copied(),
+                ),
+            };
+            if let Some(m) = &mine {
+                if !team.map(|x| m.contains(&x)).unwrap_or(false) {
+                    continue;
+                }
+            }
+            let s = f.owner_subs(t.id, o);
+            let first = s.and_then(|s| s.first_at);
+            out.push(TaskResultRow {
+                task: t.title.clone(),
+                owner_kind: kind.into(),
+                owner: name,
+                due: fmt_epoch(t.due_at),
+                status: f.status(t.id, o).code().into(),
+                versions: s.map(|s| s.latest_version).unwrap_or(0),
+                first_at: fmt_epoch(first),
+                on_time: first.map(|a| !domain::task::is_late(t.due_at, a)),
+                quality: s.and_then(|s| s.quality),
+                weight: t.weight,
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// Neutralise spreadsheet formulas and quote a CSV field.
+pub fn csv_field(s: &str) -> String {
+    let s = s.replace('"', "\"\"");
+    if s.starts_with(['=', '+', '-', '@']) {
+        format!("\"'{s}\"")
+    } else {
+        format!("\"{s}\"")
+    }
+}
+
+pub async fn tasks_csv(pool: &PgPool, ctx: &AuthCtx) -> AppResult<String> {
+    let rows = task_results(pool, ctx).await?;
+    let mut out = String::from("task,owner_type,owner,due,status,versions,first_hand_in,on_time,quality,weight\n");
+    for r in rows {
+        out.push_str(&format!(
+            "{},{},{},{},{},{},{},{},{},{}\n",
+            csv_field(&r.task),
+            r.owner_kind,
+            csv_field(&r.owner),
+            csv_field(&r.due),
+            r.status,
+            r.versions,
+            csv_field(&r.first_at),
+            r.on_time.map(|b| if b { "yes" } else { "no" }).unwrap_or(""),
+            r.quality.map(|q| format!("{:.4}", q)).unwrap_or_default(),
+            r.weight
+        ));
+    }
+    Ok(out)
 }
 
 /// Ranking as CSV (individual and team rows). Formula columns are included so

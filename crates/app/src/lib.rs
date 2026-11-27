@@ -2,6 +2,7 @@
 
 pub mod api;
 pub mod i18n;
+pub mod icons;
 pub mod svg;
 pub mod types;
 pub mod ui;
@@ -67,13 +68,15 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
     let styles: Vec<String> = if landing {
         vec![
             format!("/style/tokens.css?v={v}"),
-            format!("/style/design/components.css?v={v}"),
-            format!("/style/design/landing.css?v={v}"),
+            format!("/style/components.css?v={v}"),
+            format!("/style/landing.css?v={v}"),
         ]
     } else {
         vec![
             format!("/style/tokens.css?v={v}"),
+            format!("/style/components.css?v={v}"),
             format!("/style/app.css?v={v}"),
+            format!("/style/munsif.css?v={v}"),
         ]
     };
     view! {
@@ -130,6 +133,10 @@ pub fn App() -> impl IntoView {
                 <Route path=path!("/en") view=landing::LandingEnView />
                 <Route path=path!("/login") view=auth::LoginView />
                 <Route path=path!("/join/:code") view=auth::JoinView />
+                <Route path=path!("/request") view=auth::RequestView />
+                <Route path=path!("/o/:slug/p/:id/reytinq") view=public::PublicRankingView />
+                <Route path=path!("/notifications") view=profile::NotificationsView />
+                <Route path=path!("/menu") view=MenuView />
                 <Route path=path!("/home") view=learn::HomeView />
                 <Route path=path!("/map") view=learn::MapView />
                 <Route path=path!("/modules/:id") view=learn::ModuleView />

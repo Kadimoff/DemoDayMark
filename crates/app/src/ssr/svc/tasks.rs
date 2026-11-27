@@ -145,7 +145,7 @@ pub async fn reviews_for(
 
 pub async fn task_page(pool: &PgPool, ctx: &AuthCtx, task_id: i64) -> AppResult<TaskPage> {
     let p = ctx.program()?;
-    let (title, description, kind, due, weight, rubric_id, submission_kind, team_name, user_name): (
+    let (title, description, kind, due, weight, rubric_id, submission_kind, team_name, user_name, created_by, created_at): (
         String,
         String,
         String,
@@ -155,10 +155,13 @@ pub async fn task_page(pool: &PgPool, ctx: &AuthCtx, task_id: i64) -> AppResult<
         String,
         Option<String>,
         Option<String>,
+        Option<String>,
+        DateTime<Utc>,
     ) = sqlx::query_as(
         "select t.title, t.description, t.assignee_kind, t.due_at, t.weight, t.rubric_id, t.submission_kind,
-                tm.name, u.full_name
+                tm.name, u.full_name, cb.full_name, t.created_at
            from tasks t left join teams tm on tm.id = t.team_id left join users u on u.id = t.user_id
+           left join users cb on cb.id = t.created_by
           where t.id = $1 and t.program_id = $2",
     )
     .bind(task_id)
@@ -167,6 +170,8 @@ pub async fn task_page(pool: &PgPool, ctx: &AuthCtx, task_id: i64) -> AppResult<
     .await?
     .ok_or(AppError::NotFound)?;
     let crit = criteria(pool, rubric_id).await?;
+    let created_by = created_by.unwrap_or_default();
+    let created_at = fmt_ts(created_at);
     let owner_label = match kind.as_str() {
         "team" => team_name.unwrap_or_default(),
         "user" => user_name.unwrap_or_default(),
@@ -176,7 +181,24 @@ pub async fn task_page(pool: &PgPool, ctx: &AuthCtx, task_id: i64) -> AppResult<
         let (f, t, o) = task_for_participant(pool, ctx, task_id).await?;
         let st = f.status(t.id, o);
         let subs = submissions_of(pool, task_id, o, &crit).await?;
+        let row = super::learn::task_row(&f, &t, o);
+        let team = match o {
+            Owner::Team(tm) => Some(tm),
+            Owner::User(u) => super::team_of(pool, p, u).await?.map(|x| x.0),
+        };
+        let mentors: Vec<(String,)> = sqlx::query_as(
+            "select u.full_name from mentor_assignments ma join users u on u.id = ma.mentor_id
+              where ma.team_id = $1 order by u.full_name",
+        )
+        .bind(team.unwrap_or(0))
+        .fetch_all(pool)
+        .await?;
         return Ok(TaskPage {
+            soon: row.soon,
+            created_by,
+            created_at,
+            mentors: mentors.into_iter().map(|m| m.0).collect(),
+            can_edit: false,
             id: task_id,
             title,
             description,
@@ -218,6 +240,11 @@ pub async fn task_page(pool: &PgPool, ctx: &AuthCtx, task_id: i64) -> AppResult<
         }
     }
     Ok(TaskPage {
+        soon: false,
+        created_by,
+        created_at,
+        mentors: vec![],
+        can_edit: ctx.is_coordinator() && !ctx.program_archived,
         id: task_id,
         title,
         description,

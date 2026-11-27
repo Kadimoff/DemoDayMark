@@ -588,3 +588,293 @@ pub async fn root_set_org_active(org_id: i64, active: bool) -> Result<(), Server
         .await
         .map_err(sfe)
 }
+
+// ---------- F2: notifications ----------
+
+#[server(prefix = "/api", endpoint = "notifications")]
+pub async fn get_notifications() -> Result<Vec<NotificationDto>, ServerFnError> {
+    let (pool, ctx) = pc()?;
+    svc::notify::list(&pool, &ctx).await.map_err(sfe)
+}
+
+#[server(prefix = "/api", endpoint = "mark_read")]
+pub async fn mark_read(id: Option<i64>) -> Result<(), ServerFnError> {
+    let (pool, ctx) = pc()?;
+    svc::notify::mark_read(&pool, &ctx, id).await.map_err(sfe)
+}
+
+// ---------- F2: public ----------
+
+#[server(prefix = "/api", endpoint = "public_ranking")]
+pub async fn get_public_ranking(
+    slug: String,
+    program_id: i64,
+) -> Result<PublicRanking, ServerFnError> {
+    let pool = crate::ssr::pool()?;
+    svc::public::ranking(&pool, &slug, program_id)
+        .await
+        .map_err(sfe)
+}
+
+#[server(prefix = "/api", endpoint = "contact_request")]
+pub async fn send_request(
+    name: String,
+    org_name: String,
+    email: String,
+    phone: String,
+    kind: String,
+    message: String,
+    lang: String,
+    website: Option<String>,
+) -> Result<(), ServerFnError> {
+    let pool = crate::ssr::pool()?;
+    svc::public::create_request(
+        &pool,
+        &name,
+        &org_name,
+        &email,
+        &phone,
+        &kind,
+        &message,
+        &lang,
+        website.as_deref().unwrap_or(""),
+    )
+    .await
+    .map_err(sfe)
+}
+
+// ---------- F2: root ----------
+
+#[server(prefix = "/api", endpoint = "root_data")]
+pub async fn get_root_data() -> Result<RootData, ServerFnError> {
+    let (pool, ctx) = pc()?;
+    svc::account::root_data(&pool, &ctx).await.map_err(sfe)
+}
+
+#[server(prefix = "/api", endpoint = "root_request_handled")]
+pub async fn root_request_handled(id: i64, handled: bool) -> Result<(), ServerFnError> {
+    let (pool, ctx) = pc()?;
+    svc::public::set_request_handled(&pool, &ctx, id, handled)
+        .await
+        .map_err(sfe)
+}
+
+// ---------- F2: coordinator editing ----------
+
+#[server(prefix = "/api", endpoint = "update_program")]
+pub async fn update_program(
+    program_id: i64,
+    name: String,
+    kind: String,
+    starts_on: String,
+    ends_on: String,
+    public_leaderboard: Option<String>,
+) -> Result<(), ServerFnError> {
+    let (pool, ctx) = pc()?;
+    svc::admin::update_program(
+        &pool,
+        &ctx,
+        program_id,
+        &name,
+        &kind,
+        &starts_on,
+        &ends_on,
+        public_leaderboard.is_some(),
+    )
+    .await
+    .map_err(sfe)
+}
+
+#[server(prefix = "/api", endpoint = "rename_track")]
+pub async fn rename_track(track_id: i64, name: String) -> Result<(), ServerFnError> {
+    let (pool, ctx) = pc()?;
+    svc::admin::rename_track(&pool, &ctx, track_id, &name)
+        .await
+        .map_err(sfe)
+}
+
+#[server(prefix = "/api", endpoint = "delete_track")]
+pub async fn delete_track(track_id: i64) -> Result<(), ServerFnError> {
+    let (pool, ctx) = pc()?;
+    svc::admin::delete_track(&pool, &ctx, track_id)
+        .await
+        .map_err(sfe)
+}
+
+#[server(prefix = "/api", endpoint = "move_track")]
+pub async fn move_track(track_id: i64, up: bool) -> Result<(), ServerFnError> {
+    let (pool, ctx) = pc()?;
+    svc::admin::move_track(&pool, &ctx, track_id, up)
+        .await
+        .map_err(sfe)
+}
+
+#[server(prefix = "/api", endpoint = "delete_module")]
+pub async fn delete_module(module_id: i64) -> Result<(), ServerFnError> {
+    let (pool, ctx) = pc()?;
+    svc::admin::delete_module(&pool, &ctx, module_id)
+        .await
+        .map_err(sfe)
+}
+
+#[server(prefix = "/api", endpoint = "move_module")]
+pub async fn move_module(
+    module_id: i64,
+    track_id: i64,
+    x: i32,
+    y: i32,
+) -> Result<(), ServerFnError> {
+    let (pool, ctx) = pc()?;
+    svc::admin::move_module(&pool, &ctx, module_id, track_id, x, y)
+        .await
+        .map_err(sfe)
+}
+
+#[server(prefix = "/api", endpoint = "update_item")]
+pub async fn update_item(
+    item_id: i64,
+    title: String,
+    body: Option<String>,
+    url: Option<String>,
+) -> Result<(), ServerFnError> {
+    let (pool, ctx) = pc()?;
+    svc::admin::update_item(
+        &pool,
+        &ctx,
+        item_id,
+        &title,
+        body.as_deref().unwrap_or(""),
+        url,
+    )
+    .await
+    .map_err(sfe)
+}
+
+#[server(prefix = "/api", endpoint = "move_item")]
+pub async fn move_item(item_id: i64, up: bool) -> Result<(), ServerFnError> {
+    let (pool, ctx) = pc()?;
+    svc::admin::move_item(&pool, &ctx, item_id, up)
+        .await
+        .map_err(sfe)
+}
+
+#[server(prefix = "/api", endpoint = "save_quiz_item", input = Json)]
+pub async fn save_quiz_item(
+    module_id: i64,
+    item_id: Option<i64>,
+    question: String,
+    options: Vec<String>,
+    answer: usize,
+) -> Result<i64, ServerFnError> {
+    let (pool, ctx) = pc()?;
+    svc::admin::save_quiz_item(&pool, &ctx, module_id, item_id, &question, options, answer)
+        .await
+        .map_err(sfe)
+}
+
+#[server(prefix = "/api", endpoint = "save_rubric", input = Json)]
+pub async fn save_rubric(
+    rubric_id: Option<i64>,
+    name: String,
+    criteria: Vec<CriterionInput>,
+) -> Result<i64, ServerFnError> {
+    let (pool, ctx) = pc()?;
+    svc::admin::save_rubric(&pool, &ctx, rubric_id, &name, criteria)
+        .await
+        .map_err(sfe)
+}
+
+#[server(prefix = "/api", endpoint = "delete_rubric")]
+pub async fn delete_rubric(rubric_id: i64) -> Result<(), ServerFnError> {
+    let (pool, ctx) = pc()?;
+    svc::admin::delete_rubric(&pool, &ctx, rubric_id)
+        .await
+        .map_err(sfe)
+}
+
+#[allow(clippy::too_many_arguments)]
+#[server(prefix = "/api", endpoint = "update_task")]
+pub async fn update_task(
+    task_id: i64,
+    title: String,
+    description: String,
+    assignee: String,
+    due: String,
+    weight: String,
+    rubric_id: Option<String>,
+    submission_kind: String,
+) -> Result<(), ServerFnError> {
+    let (pool, ctx) = pc()?;
+    let w: f64 = weight
+        .replace(',', ".")
+        .trim()
+        .parse()
+        .map_err(|_| sfe(AppError::Bad("err.bad_number")))?;
+    svc::admin::update_task(
+        &pool,
+        &ctx,
+        task_id,
+        &title,
+        &description,
+        &assignee,
+        &due,
+        w,
+        opt_id(&rubric_id),
+        &submission_kind,
+    )
+    .await
+    .map_err(sfe)
+}
+
+#[server(prefix = "/api", endpoint = "delete_task")]
+pub async fn delete_task(task_id: i64) -> Result<(), ServerFnError> {
+    let (pool, ctx) = pc()?;
+    svc::admin::delete_task(&pool, &ctx, task_id)
+        .await
+        .map_err(sfe)
+}
+
+#[server(prefix = "/api", endpoint = "rename_team")]
+pub async fn rename_team(team_id: i64, name: String) -> Result<(), ServerFnError> {
+    let (pool, ctx) = pc()?;
+    svc::admin::rename_team(&pool, &ctx, team_id, &name)
+        .await
+        .map_err(sfe)
+}
+
+#[server(prefix = "/api", endpoint = "delete_team")]
+pub async fn delete_team(team_id: i64) -> Result<(), ServerFnError> {
+    let (pool, ctx) = pc()?;
+    svc::admin::delete_team(&pool, &ctx, team_id)
+        .await
+        .map_err(sfe)
+}
+
+#[server(prefix = "/api", endpoint = "delete_invite")]
+pub async fn delete_invite(invite_id: i64) -> Result<(), ServerFnError> {
+    let (pool, ctx) = pc()?;
+    svc::admin::delete_invite(&pool, &ctx, invite_id)
+        .await
+        .map_err(sfe)
+}
+
+#[server(prefix = "/api", endpoint = "save_milestone", input = Json)]
+pub async fn save_milestone(
+    milestone_id: Option<i64>,
+    title: String,
+    modules: Vec<i64>,
+    tasks: Vec<i64>,
+) -> Result<i64, ServerFnError> {
+    let (pool, ctx) = pc()?;
+    svc::admin::save_milestone(&pool, &ctx, milestone_id, &title, &modules, &tasks)
+        .await
+        .map_err(sfe)
+}
+
+#[server(prefix = "/api", endpoint = "delete_milestone")]
+pub async fn delete_milestone(milestone_id: i64) -> Result<(), ServerFnError> {
+    let (pool, ctx) = pc()?;
+    svc::admin::delete_milestone(&pool, &ctx, milestone_id)
+        .await
+        .map_err(sfe)
+}

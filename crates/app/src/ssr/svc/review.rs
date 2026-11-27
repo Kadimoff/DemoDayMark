@@ -32,11 +32,13 @@ pub async fn review_queue(pool: &PgPool, ctx: &AuthCtx) -> AppResult<ReviewQueue
     let team_ids: Vec<i64> = teams.iter().map(|t| t.0).collect();
     let all = ctx.is_coordinator();
     // latest version per owner, with its latest decision
-    let rows: Vec<(i64, i64, String, Option<String>, Option<String>, i32, DateTime<Utc>, Option<DateTime<Utc>>, Option<String>)> =
+    let rows: Vec<(i64, i64, String, Option<String>, Option<String>, i32, DateTime<Utc>, Option<DateTime<Utc>>, Option<String>, String, bool, bool, bool)> =
         sqlx::query_as(
             "select s.id, t.id, t.title, tm.name, u.full_name, s.version, s.submitted_at, t.due_at,
-                    (select r.decision from reviews r where r.submission_id = s.id order by r.created_at desc, r.id desc limit 1)
+                    (select r.decision from reviews r where r.submission_id = s.id order by r.created_at desc, r.id desc limit 1),
+                    sb.full_name, s.link is not null, s.body is not null, s.file_name is not null
                from submissions s join tasks t on t.id = s.task_id
+               join users sb on sb.id = s.submitted_by
                left join teams tm on tm.id = s.owner_team_id
                left join users u on u.id = s.owner_user_id
                left join team_members utm on utm.user_id = s.owner_user_id
@@ -55,12 +57,16 @@ pub async fn review_queue(pool: &PgPool, ctx: &AuthCtx) -> AppResult<ReviewQueue
         .await?;
     let mut waiting = Vec::new();
     let mut done = Vec::new();
-    for (sid, tid, title, team, user, version, at, due, decision) in rows {
+    let now = chrono::Utc::now();
+    for (sid, tid, title, team, user, version, at, due, decision, by, has_link, has_text, has_file) in rows {
         let item = QueueItem {
             submission_id: sid,
             task_id: tid,
             task_title: title,
             owner: team.or(user).unwrap_or_default(),
+            by,
+            waiting_h: (now - at).num_hours().max(0),
+            kinds: (has_link, has_text, has_file),
             version,
             at: fmt_ts(at),
             late: domain::task::is_late(due.map(|d| d.timestamp()), at.timestamp()),
@@ -86,6 +92,19 @@ pub async fn review_queue(pool: &PgPool, ctx: &AuthCtx) -> AppResult<ReviewQueue
     .bind(&team_ids)
     .fetch_all(pool)
     .await?;
+    let f = super::facts::Facts::load(pool, p).await?;
+    let teams = teams
+        .into_iter()
+        .map(|(id, name)| {
+            let h = f.heat(id);
+            let share = if h.is_empty() {
+                0.0
+            } else {
+                h.iter().sum::<f64>() / h.len() as f64
+            };
+            (id, name, share)
+        })
+        .collect();
     Ok(ReviewQueue {
         waiting,
         done,
@@ -143,6 +162,7 @@ pub async fn review_page(
     let latest = history.iter().all(|s| s.version < submission.version);
     let can_review = latest && submission.reviews.is_empty() && !ctx.program_archived;
     Ok(ReviewPage {
+        threshold: None,
         submission,
         task_id,
         task_title: title,
@@ -229,6 +249,21 @@ pub async fn submit_review(
         &format!("{}: {}", page.task_title, page.owner),
     )
     .await;
+    let (_, owner) = submission_access(pool, ctx, submission_id).await?;
+    let users = super::notify::owner_users(pool, owner).await?;
+    super::notify::push(
+        pool,
+        &users,
+        ctx.program_id,
+        if accept {
+            "review_accepted"
+        } else {
+            "review_revise"
+        },
+        &page.task_title,
+        &format!("/tasks/{}", page.task_id),
+    )
+    .await;
     Ok(())
 }
 
@@ -275,6 +310,19 @@ pub async fn verify_practical(
             "practical_back"
         },
         &format!("{}: {}", item.module_title, item.user_name),
+    )
+    .await;
+    super::notify::push(
+        pool,
+        &[user_id],
+        ctx.program_id,
+        if approve {
+            "module_approved"
+        } else {
+            "module_back"
+        },
+        &item.module_title,
+        &format!("/modules/{module_id}"),
     )
     .await;
     Ok(())
