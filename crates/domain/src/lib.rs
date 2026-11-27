@@ -7,6 +7,8 @@
 //! * [`task`]: task status machine.
 //! * [`milestone`]: milestone gate readiness.
 
+// F2 DemoDay (branch f2-demoday)
+pub mod demoday;
 pub mod map;
 pub mod milestone;
 pub mod ranking;
