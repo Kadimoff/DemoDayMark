@@ -15,7 +15,7 @@ use leptos::prelude::*;
 use leptos_meta::*;
 use leptos_router::{
     components::{Route, Router, Routes},
-    path,
+    path, SsrMode,
 };
 
 /// Version string used to bust caches of static CSS.
@@ -134,7 +134,7 @@ pub fn App() -> impl IntoView {
                 <Route path=path!("/login") view=auth::LoginView />
                 <Route path=path!("/join/:code") view=auth::JoinView />
                 <Route path=path!("/request") view=auth::RequestView />
-                <Route path=path!("/o/:slug/p/:id/reytinq") view=public::PublicRankingView />
+                <Route path=path!("/o/:slug/p/:id/reytinq") view=public::PublicRankingView ssr=SsrMode::Async />
                 <Route path=path!("/notifications") view=profile::NotificationsView />
                 <Route path=path!("/menu") view=MenuView />
                 <Route path=path!("/home") view=learn::HomeView />

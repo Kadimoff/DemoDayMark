@@ -1410,7 +1410,7 @@ async fn f2_editing_isolation_notifications_public_board() {
     svc::admin::move_module(p, ca, am2, atrack.0, 4, 1)
         .await
         .unwrap();
-    let (x, y): (i32, i32) = sqlx::query_as("select x, y from modules where id = $1")
+    let (x, y): (i32, i32) = sqlx::query_as("select pos_x, pos_y from modules where id = $1")
         .bind(am2)
         .fetch_one(p)
         .await

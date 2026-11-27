@@ -159,4 +159,20 @@ mod tests {
         let b = tasks(&[], "en").unwrap();
         assert_eq!(&b[..2], b"PK");
     }
+
+    #[test]
+    fn header_keys_are_translated() {
+        let src = include_str!("xlsx.rs");
+        for part in src.split('"').skip(1).step_by(2) {
+            if let Some((g, rest)) = part.split_once('.') {
+                if part != "xlsx.rs"
+                    && ["rank", "common", "xlsx", "tasks", "editor", "task"].contains(&g)
+                    && !rest.is_empty()
+                    && rest.chars().all(|c| c.is_ascii_lowercase() || c == '_')
+                {
+                    assert!(app::i18n::lookup(part).is_some(), "missing {part}");
+                }
+            }
+        }
+    }
 }

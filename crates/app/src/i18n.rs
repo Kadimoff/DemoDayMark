@@ -638,6 +638,35 @@ pub fn lookup(key: &str) -> Option<(&'static str, &'static str)> {
         "err.file_type" => ("Bu fayl növü qəbul olunmur.", "This file type is not accepted."),
         "err.file_size" => ("Fayl çox böyükdür.", "The file is too large."),
         // F2-UI
+        "xlsx.xp_share" => ("XP payı", "XP share"),
+        "xlsx.reviewed_tasks" => ("Yoxlanmış tapşırıq", "Reviewed tasks"),
+        "xlsx.on_time_of" => ("Vaxtında / cəmi", "On time / total"),
+        "xlsx.xp_points" => ("XP balı", "XP points"),
+        "xlsx.quality_points" => ("Keyfiyyət balı", "Quality points"),
+        "xlsx.on_time_points" => ("Vaxtında balı", "On time points"),
+        "xlsx.task_results" => ("Tapşırıq nəticələri", "Task results"),
+        "xlsx.owner_type" => ("Növ", "Type"),
+        "xlsx.owner" => ("Kim", "Who"),
+        "xlsx.status" => ("Vəziyyət", "Status"),
+        "xlsx.versions" => ("Versiya sayı", "Versions"),
+        "xlsx.first_hand_in" => ("İlk təhvil", "First hand-in"),
+        "xlsx.yes" => ("bəli", "yes"),
+        "xlsx.no" => ("xeyr", "no"),
+        "err.bad_dates" => ("Bitmə tarixi başlanğıcdan əvvəl ola bilməz.", "The end date cannot be before the start date."),
+        "err.bad_email" => ("E-poçt ünvanını yoxlayın.", "Check the email address."),
+        "err.contact_required" => ("E-poçt və ya telefon yazın.", "Enter an email or a phone number."),
+        "err.module_in_use" => ("Bu modulda iştirakçılar işləyib, silmək olmaz.", "Participants have worked on this module, it cannot be deleted."),
+        "err.rubric_frozen" => ("Bu rubrika ilə qiymət verilib, meyarları dəyişmək olmaz.", "Reviews used this rubric, its criteria cannot change."),
+        "err.rubric_in_use" => ("Rubrika tapşırıqlarda istifadə olunur.", "The rubric is used by tasks."),
+        "err.task_has_work" => ("Bu tapşırığa təhvil var, silmək olmaz.", "This task has hand-ins and cannot be deleted."),
+        "err.team_not_empty" => ("Komandada üzv və ya tapşırıq var.", "The team has members or tasks."),
+        "err.track_not_empty" => ("İstiqamətdə modullar var.", "The track still has modules."),
+        "err.try_later" => ("Çox müraciət göndərildi, bir az sonra yenidən cəhd edin.", "Too many requests, please try again later."),
+        "act.module_deleted" => ("modulu sildi", "deleted a module"),
+        "act.program_updated" => ("proqramı yenilədi", "updated the programme"),
+        "act.task_deleted" => ("tapşırığı sildi", "deleted a task"),
+        "act.task_updated" => ("tapşırığı dəyişdi", "changed a task"),
+        "act.team_deleted" => ("komandanı sildi", "deleted a team"),
         "common.cancel" => ("Ləğv et", "Cancel"),
         "common.close" => ("Bağla", "Close"),
         "common.crumbs" => ("Yol", "Breadcrumbs"),
@@ -971,6 +1000,27 @@ mod tests {
         for r in ["participant", "mentor", "coordinator", "root"] {
             assert!(lookup(&format!("role.{r}")).is_some());
         }
+        for n in [
+            "task_new",
+            "review_accepted",
+            "review_revise",
+            "deadline",
+            "module_approved",
+            "module_back",
+            "gate_passed",
+        ] {
+            assert!(lookup(&format!("notif.{n}")).is_some(), "notif.{n}");
+        }
+        for k in [
+            "incubation",
+            "acceleration",
+            "hackathon",
+            "practicum",
+            "bootcamp",
+            "other",
+        ] {
+            assert!(lookup(&format!("kind.{k}")).is_some(), "kind.{k}");
+        }
         for g in ["blocked", "ready", "approved"] {
             assert!(lookup(&format!("gate.{g}")).is_some());
         }
@@ -1009,6 +1059,8 @@ mod tests {
             include_str!("ssr/svc/learn.rs"),
             include_str!("ssr/svc/review.rs"),
             include_str!("ssr/svc/tasks.rs"),
+            include_str!("ssr/svc/notify.rs"),
+            include_str!("ssr/svc/public.rs"),
             include_str!("api.rs"),
         ];
         for src in srcs {
