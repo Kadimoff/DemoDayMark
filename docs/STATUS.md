@@ -15,6 +15,12 @@ Updated: 2026-11-27. Branch `main`, local only (no remote).
 - Tests: domain unit tests, app unit tests (i18n completeness and copy rules, SVG, auth helpers, parsers), integration tests against throwaway databases (auth over HTTP, org isolation 404s, roles, map unlock/quiz/practical, task to review to ranking flow, invites and archived programmes, seed), puppeteer e2e (`tools/e2e.cjs`).
 - Dockerfile (multi-stage, cargo-leptos build, debian-slim runtime); not built here (no Docker on this host).
 
+## Last verification (2026-11-27)
+- `cargo fmt --check` clean; `cargo clippy --all-targets --release` and `cargo clippy -p frontend --target wasm32-unknown-unknown --features hydrate`: 0 warnings (only the host zig linker note on linked binaries).
+- `cargo test --release`: 60 passed (domain 36, app 16, server unit 1, integration 7 against throwaway PostgreSQL databases).
+- `cargo leptos build --release`: OK (wasm 2.6 MB after wasm-opt).
+- `node tools/e2e.cjs` against the release server on a fresh seed: 0 console errors, 0 5xx, 48 screenshots (1440 and 390) in `~/projects/munsifim-ops/shots/`.
+
 ## In progress / known gaps (F2 and later)
 - App screens use our own `app.css` on design tokens; the design system's `components.css` + `css/app.css` (sidebar layout, tab bar, their map style with lanes and round nodes) are not yet applied to the app screens.
 - Landing copy is imported HTML (from the design sources), not in `i18n.rs`; its FAQ mentions munsif.az, owner should confirm. "Proqram yarat" buttons go to `/login`.

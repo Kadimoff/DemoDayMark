@@ -195,7 +195,8 @@ a.row-main:hover .row-title, a.row-main:hover { color: var(--accent); }
 .kpi-inline { font-weight: 600; }
 
 /* progress bar */
-.bar { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; min-width: 80px; flex: 1 1 80px; }
+.bar { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; min-width: 80px; width: 100%; flex: none; }
+.row-side .bar { flex: 1 1 80px; width: auto; }
 .bar > span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
 .skills-list .row-side { flex: 0 1 50%; min-width: 140px; }
 
@@ -281,6 +282,7 @@ a.row-main:hover .row-title, a.row-main:hover { color: var(--accent); }
 .gate-head { display: flex; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; }
 .reqs { list-style: none; padding: 0; margin: 0; font-size: var(--fs-sm); color: var(--text-muted); }
 .reqs li.ok { color: var(--ok); }
+.reqs li { font-family: var(--font-mono); font-size: var(--fs-xs); }
 
 /* profile */
 .profile-head { display: flex; flex-wrap: wrap; gap: var(--sp-4); align-items: center; }
