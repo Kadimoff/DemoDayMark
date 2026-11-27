@@ -144,7 +144,7 @@ fn nav_items(me: &Me) -> Vec<(&'static str, &'static str)> {
 #[component]
 pub fn Brand() -> impl IntoView {
     view! {
-        <a class="brand" href="/" aria-label="munsif.im">
+        <a class="brand" href="/" rel="external" aria-label="munsif.im">
             <img class="brand-mark" src="/brand/munsif-mark.svg" alt="" width="28" height="28" />
             <span class="brand-word">"munsif.im"</span>
         </a>

@@ -20,41 +20,73 @@ use leptos_router::{
 /// Version string used to bust caches of static CSS.
 pub const ASSET_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Language and theme for the `<html>` element (server only; the client reads
-/// them back from the DOM so hydration matches).
+/// Language, theme and page kind for the `<html>` element (server only; the
+/// client reads the language back from the DOM so hydration matches).
+/// Theme is `None` for visitors without a choice (system preference applies).
 #[cfg(feature = "ssr")]
-pub fn shell_prefs() -> (String, String) {
+pub fn shell_prefs() -> (String, Option<String>, bool) {
+    let path = use_context::<http::request::Parts>()
+        .map(|p| p.uri.path().to_string())
+        .unwrap_or_default();
+    let landing = is_landing_path(&path);
     if let Some(a) = ssr::auth_opt() {
-        return (a.lang, a.theme);
+        let lang = if path == "/en" {
+            "en".to_string()
+        } else {
+            a.lang
+        };
+        return (lang, Some(a.theme), landing);
     }
-    let lang = ssr::request_cookie("lang")
-        .filter(|l| l == "en")
-        .unwrap_or_else(|| "az".into());
-    let theme = ssr::request_cookie("theme")
-        .filter(|t| t == "dark")
-        .unwrap_or_else(|| "light".into());
-    (lang, theme)
+    let lang = if path == "/en" {
+        "en".to_string()
+    } else {
+        ssr::request_cookie("lang")
+            .filter(|l| l == "en")
+            .unwrap_or_else(|| "az".into())
+    };
+    let theme = ssr::request_cookie("theme").filter(|t| t == "dark" || t == "light");
+    (lang, theme, landing)
 }
 
 #[cfg(not(feature = "ssr"))]
-pub fn shell_prefs() -> (String, String) {
-    ("az".into(), "light".into())
+pub fn shell_prefs() -> (String, Option<String>, bool) {
+    ("az".into(), None, false)
 }
 
+/// The public landing pages use the design system stylesheets; app pages use app.css.
+pub fn is_landing_path(path: &str) -> bool {
+    path == "/" || path == "/en" || path == "/en/"
+}
+
+/// Theme script from the design prototypes, run before first paint (key `ij.theme`).
+const THEME_JS: &str = r#"try{var t=localStorage.getItem("ij.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}"#;
+
 pub fn shell(options: LeptosOptions) -> impl IntoView {
-    let (lang, theme) = shell_prefs();
-    let css1 = format!("/style/tokens.css?v={ASSET_VERSION}");
-    let css2 = format!("/style/app.css?v={ASSET_VERSION}");
+    let (lang, theme, landing) = shell_prefs();
+    let v = ASSET_VERSION;
+    let styles: Vec<String> = if landing {
+        vec![
+            format!("/style/tokens.css?v={v}"),
+            format!("/style/design/components.css?v={v}"),
+            format!("/style/design/landing.css?v={v}"),
+        ]
+    } else {
+        vec![
+            format!("/style/tokens.css?v={v}"),
+            format!("/style/app.css?v={v}"),
+        ]
+    };
     view! {
         <!DOCTYPE html>
         <html lang=lang data-theme=theme>
             <head>
                 <meta charset="utf-8" />
-                <meta name="viewport" content="width=device-width, initial-scale=1" />
+                <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
                 <meta name="color-scheme" content="light dark" />
+                {landing.then(|| view! { <script inner_html=THEME_JS></script> })}
                 <link rel="icon" href="/brand/munsif-favicon.svg" type="image/svg+xml" />
-                <link rel="stylesheet" href=css1 />
-                <link rel="stylesheet" href=css2 />
+                {styles.into_iter().map(|href| view! { <link rel="stylesheet" href=href /> }).collect_view()}
+                {landing.then(|| view! { <script src=format!("/design/site.js?v={v}") defer></script> })}
                 <AutoReload options=options.clone() />
                 <HydrationScripts options />
                 <MetaTags />

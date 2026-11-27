@@ -1,97 +1,275 @@
-/* munsif.im design tokens. Every colour, size and font used by app.css comes
-   from here, so the design system (munsifim-design/tokens.css) can replace
-   this file without touching components. Light is default; dark via
-   [data-theme="dark"] on <html>. */
-:root {
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+/* munsif.im design tokens v1
+   Custom properties only. No component styles here (see components.css).
+   Direction: a programme is a route on paper drawn in violet ink; time is amber.
+   Built with the unslop process by Damir Sokolovsky (CC BY 4.0).
+   Fonts: Onest (OFL 1.1), JetBrains Mono (OFL 1.1), subset to Latin + Azerbaijani. */
 
-  --fs-xs: 0.75rem;
-  --fs-sm: 0.875rem;
-  --fs-md: 1rem;
-  --fs-lg: 1.125rem;
-  --fs-xl: 1.375rem;
-  --fs-2xl: 1.75rem;
-  --fs-3xl: 2.25rem;
-  --lh: 1.5;
-
-  --sp-1: 0.25rem;
-  --sp-2: 0.5rem;
-  --sp-3: 0.75rem;
-  --sp-4: 1rem;
-  --sp-5: 1.5rem;
-  --sp-6: 2rem;
-  --sp-7: 3rem;
-
-  --radius-sm: 6px;
-  --radius: 10px;
-  --radius-lg: 14px;
-  --maxw: 1200px;
-  --tap: 44px;
-
-  --bg: #f6f7f9;
-  --surface: #ffffff;
-  --surface-2: #f0f2f5;
-  --text: #16181d;
-  --text-muted: #5b6270;
-  --border: #dde1e7;
-  --focus: #2f5bd3;
-
-  --accent: #3a4fd8;
-  --accent-text: #ffffff;
-  --accent-soft: #e6e9fb;
-
-  --ok: #1f7a4d;
-  --ok-soft: #e1f3e9;
-  --warn: #9a5b00;
-  --warn-soft: #fdf0d9;
-  --danger: #b3261e;
-  --danger-soft: #fbe5e3;
-  --info: #2f5bd3;
-  --info-soft: #e3eafc;
-  --locked: #8a909c;
-  --locked-soft: #eceef1;
-
-  --track-a: #3a4fd8;
-  --track-b: #1f7a4d;
-  --track-c: #a1520f;
-  --track-d: #7a3db8;
-  --track-e: #0f7a85;
-  --track-f: #b3261e;
-
-  --shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
+@font-face {
+  font-family: "Onest";
+  src: url("fonts/onest-az.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/jetbrains-mono-az.woff2") format("woff2");
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
 }
 
-[data-theme="dark"] {
-  --bg: #111318;
-  --surface: #1a1d24;
-  --surface-2: #232731;
-  --text: #e8eaef;
-  --text-muted: #a0a7b4;
-  --border: #2e333e;
-  --focus: #8ea6ff;
+:root {
+  color-scheme: light;
 
-  --accent: #8094ff;
-  --accent-text: #0d0f14;
-  --accent-soft: #262c4a;
+  /* ---- Type ---- */
+  --font-ui: "Onest", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 
-  --ok: #5fd39a;
-  --ok-soft: #173326;
-  --warn: #f0b45a;
-  --warn-soft: #3a2c14;
-  --danger: #ff8a80;
-  --danger-soft: #3d1c1a;
-  --info: #8ea6ff;
-  --info-soft: #1f2744;
-  --locked: #7d8494;
-  --locked-soft: #252932;
+  --fs-12: 0.75rem;     /* meta, counts, axis labels */
+  --fs-13: 0.8125rem;   /* captions, table meta */
+  --fs-14: 0.875rem;    /* secondary text, dense UI */
+  --fs-15: 0.9375rem;   /* app body, nav rows */
+  --fs-16: 1rem;        /* landing body */
+  --fs-18: 1.125rem;    /* hero subhead, card titles */
+  --fs-20: 1.25rem;     /* section lead */
+  --fs-24: 1.5rem;      /* h3, panel titles */
+  --fs-28: 1.75rem;     /* card figures, app page title on phone */
+  --fs-32: 2rem;        /* app page title */
+  --fs-40: 2.5rem;      /* landing h2 desktop */
+  --fs-56: 3.5rem;      /* hero desktop */
 
-  --track-a: #8094ff;
-  --track-b: #5fd39a;
-  --track-c: #f0a15a;
-  --track-d: #c49bff;
-  --track-e: #5ccfd9;
-  --track-f: #ff8a80;
+  --lh-tight: 1.08;
+  --lh-head: 1.2;
+  --lh-ui: 1.45;
+  --lh-body: 1.6;
 
-  --shadow: none;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-strong: 600;   /* rare emphasis only */
+
+  --track-display: -0.02em;  /* 40px and up */
+  --track-hero: -0.03em;     /* 56px and up */
+  --track-small: 0.01em;     /* muted small text */
+
+  /* ---- Spacing (4px grid) ---- */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --s-12: 48px;
+  --s-16: 64px;
+  --s-20: 80px;
+  --s-24: 96px;
+  --s-32: 128px;
+
+  /* Layout */
+  --page-pad: 16px;          /* 360/390 phones */
+  --page-max: 1440px;
+  --prose-max: 36rem;
+  --sidebar-w: 256px;
+  --topbar-h: 56px;
+  --tabbar-h: 64px;
+  --row-compact: 32px;
+  --row: 36px;
+  --row-touch: 44px;
+
+  /* ---- Radii ---- */
+  --r-xs: 4px;     /* keycap, tag */
+  --r-sm: 6px;     /* small button, badge */
+  --r-md: 8px;     /* row, input, button */
+  --r-lg: 12px;    /* card */
+  --r-xl: 16px;    /* panel, dialog */
+  --r-2xl: 20px;   /* window frame on landing */
+  --r-full: 999px; /* avatar, status dot only */
+
+  /* ---- Neutral ramp, light (paper) ---- */
+  --bg: #f7f6f3;           /* page */
+  --bg-deep: #efeee9;      /* sidebar, footer band */
+  --surface: #ffffff;      /* card */
+  --raised: #f1f0ec;       /* active row, input, secondary button */
+  --raised-2: #e8e7e2;     /* pressed, heatmap empty cell */
+  --text: #1a1a1f;
+  --text-2: #55545c;
+  --text-3: #6f6e76;       /* meta and captions only */
+  --line: rgba(26, 26, 31, 0.09);
+  --line-strong: rgba(26, 26, 31, 0.16);
+  --rgb-text: 26, 26, 31;
+
+  /* ---- Accent: brand violet, deepened for contrast ---- */
+  --accent: #6a4af0;        /* primary button fill, selection (white text 5.4:1) */
+  --accent-hover: #5f3fe6;
+  --accent-ink: #5a3dd8;    /* accent as text on light */
+  --accent-soft: rgba(106, 74, 240, 0.10);
+  --accent-line: rgba(106, 74, 240, 0.32);
+  --on-accent: #ffffff;
+  --rgb-accent: 106, 74, 240;
+
+  /* Primary action */
+  --primary-bg: var(--accent);
+  --primary-bg-hover: var(--accent-hover);
+  --primary-text: var(--on-accent);
+
+  /* ---- Time (brand amber): deadlines, late, DemoDay countdown ---- */
+  --time: #9a5c00;          /* text */
+  --time-fill: #ffb020;     /* small marks only */
+  --time-soft: rgba(255, 176, 32, 0.16);
+
+  /* ---- Semantic ---- */
+  --positive: #15803d;
+  --positive-soft: rgba(21, 128, 61, 0.10);
+  --negative: #c2262b;
+  --negative-soft: rgba(194, 38, 43, 0.09);
+
+  /* ---- Data: one sequential scale on the accent, neutrals for the rest ---- */
+  --data-0: var(--raised-2);
+  --data-1: rgba(106, 74, 240, 0.18);
+  --data-2: rgba(106, 74, 240, 0.36);
+  --data-3: rgba(106, 74, 240, 0.58);
+  --data-4: rgba(106, 74, 240, 0.86);
+  --data-ref: #8d8c94;      /* comparison series: cohort median */
+  --grid: rgba(26, 26, 31, 0.08);
+
+  /* ---- Elevation (light: neutral and small) ---- */
+  --shadow-1: 0 1px 2px rgba(20, 20, 30, 0.05);
+  --shadow-2: 0 1px 2px rgba(20, 20, 30, 0.04), 0 8px 24px rgba(20, 20, 30, 0.06);
+  --shadow-3: 0 2px 6px rgba(20, 20, 30, 0.06), 0 24px 56px rgba(20, 20, 30, 0.12);
+  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+
+  /* ---- Z-index ---- */
+  --z-base: 0;
+  --z-sticky: 10;
+  --z-topbar: 20;
+  --z-tabbar: 20;
+  --z-popover: 40;
+  --z-dialog: 50;
+  --z-toast: 60;
+
+  /* ---- Motion ---- */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 140ms;   /* hover, press, toggles */
+  --dur-menu: 200ms;   /* menus, popovers */
+  --dur-enter: 360ms;  /* entrances, sheets */
+  --stagger: 50ms;
+  --rise: 8px;
+  --press: 0.98;
+}
+
+@media (min-width: 640px) {
+  :root { --page-pad: 24px; }
+}
+@media (min-width: 1024px) {
+  :root { --page-pad: 32px; }
+}
+
+/* ---- Dark (midnight from the brand, kept near graphite) ---- */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111114;
+  --bg-deep: #0c0c0f;
+  --surface: #17171b;
+  --raised: #202025;
+  --raised-2: #2a2a30;
+  --text: #ecebf0;
+  --text-2: #a3a2ab;
+  --text-3: #86858e;
+  --line: rgba(236, 235, 240, 0.08);
+  --line-strong: rgba(236, 235, 240, 0.14);
+  --rgb-text: 236, 235, 240;
+
+  --accent: #9b85ff;
+  --accent-hover: #ab98ff;
+  --accent-ink: #a996ff;
+  --accent-soft: rgba(155, 133, 255, 0.14);
+  --accent-line: rgba(155, 133, 255, 0.38);
+  --on-accent: #111114;
+  --rgb-accent: 155, 133, 255;
+
+  --primary-bg: #ecebf0;
+  --primary-bg-hover: #ffffff;
+  --primary-text: #111114;
+
+  --time: #ffb020;
+  --time-fill: #ffb020;
+  --time-soft: rgba(255, 176, 32, 0.14);
+
+  --positive: #4cc38a;
+  --positive-soft: rgba(76, 195, 138, 0.12);
+  --negative: #e5484d;
+  --negative-soft: rgba(229, 72, 77, 0.12);
+
+  --data-0: #222227;
+  --data-1: rgba(155, 133, 255, 0.20);
+  --data-2: rgba(155, 133, 255, 0.38);
+  --data-3: rgba(155, 133, 255, 0.60);
+  --data-4: rgba(155, 133, 255, 0.88);
+  --data-ref: #6f6e78;
+  --grid: rgba(236, 235, 240, 0.07);
+
+  --shadow-1: none;
+  --shadow-2: none;
+  --shadow-3: 0 24px 64px rgba(0, 0, 0, 0.5);
+  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+}
+
+/* System preference when the user has not picked a theme */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #111114;
+    --bg-deep: #0c0c0f;
+    --surface: #17171b;
+    --raised: #202025;
+    --raised-2: #2a2a30;
+    --text: #ecebf0;
+    --text-2: #a3a2ab;
+    --text-3: #86858e;
+    --line: rgba(236, 235, 240, 0.08);
+    --line-strong: rgba(236, 235, 240, 0.14);
+    --rgb-text: 236, 235, 240;
+    --accent: #9b85ff;
+    --accent-hover: #ab98ff;
+    --accent-ink: #a996ff;
+    --accent-soft: rgba(155, 133, 255, 0.14);
+    --accent-line: rgba(155, 133, 255, 0.38);
+    --on-accent: #111114;
+    --rgb-accent: 155, 133, 255;
+    --primary-bg: #ecebf0;
+    --primary-bg-hover: #ffffff;
+    --primary-text: #111114;
+    --time: #ffb020;
+    --time-fill: #ffb020;
+    --time-soft: rgba(255, 176, 32, 0.14);
+    --positive: #4cc38a;
+    --positive-soft: rgba(76, 195, 138, 0.12);
+    --negative: #e5484d;
+    --negative-soft: rgba(229, 72, 77, 0.12);
+    --data-0: #222227;
+    --data-1: rgba(155, 133, 255, 0.20);
+    --data-2: rgba(155, 133, 255, 0.38);
+    --data-3: rgba(155, 133, 255, 0.60);
+    --data-4: rgba(155, 133, 255, 0.88);
+    --data-ref: #6f6e78;
+    --grid: rgba(236, 235, 240, 0.07);
+    --shadow-1: none;
+    --shadow-2: none;
+    --shadow-3: 0 24px 64px rgba(0, 0, 0, 0.5);
+    --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-menu: 0ms;
+    --dur-enter: 0ms;
+    --stagger: 0ms;
+    --rise: 0px;
+  }
 }

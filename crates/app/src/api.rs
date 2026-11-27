@@ -1,6 +1,8 @@
 //! Server functions (thin wrappers around `ssr::svc`). Every call resolves the
 //! session context on the server; nothing here trusts the client.
 
+#![allow(clippy::too_many_arguments)]
+
 use crate::types::*;
 use leptos::prelude::*;
 use leptos::server_fn::codec::Json;

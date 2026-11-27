@@ -1,13 +1,19 @@
-//! Public landing page (neutral placeholder until the design prototype is ported).
+//! Public landing page: the design system prototype (munsifim-design
+//! landing.html / landing-en.html) ported as-is. The markup, classes and copy
+//! come verbatim from the prototype via `tools/import-design.py`; only links
+//! are rewired to app routes. Styles: tokens.css + design/components.css +
+//! design/landing.css (chosen by the shell for `/` and `/en`).
 
-use super::{use_lang, AppFrame};
 use crate::i18n::{t, Lang};
 use leptos::prelude::*;
-use leptos_meta::Title;
+use leptos_meta::{Meta, Title};
+
+const LANDING_AZ: &str = include_str!("landing_az.html");
+const LANDING_EN: &str = include_str!("landing_en.html");
 
 #[component]
 pub fn LandingView() -> impl IntoView {
-    landing(use_lang())
+    landing(Lang::Az)
 }
 
 #[component]
@@ -17,60 +23,30 @@ pub fn LandingEnView() -> impl IntoView {
 }
 
 fn landing(l: Lang) -> impl IntoView {
-    let pillars = [
-        ("land.p1_title", "land.p1_text", "/map"),
-        ("land.p2_title", "land.p2_text", "/tasks"),
-        ("land.p3_title", "land.p3_text", "/ranking"),
-    ];
-    let roles = [
-        ("role.participant", "land.r_participant"),
-        ("role.mentor", "land.r_mentor"),
-        ("role.coordinator", "land.r_coordinator"),
-    ];
+    let html = match l {
+        Lang::Az => LANDING_AZ,
+        Lang::En => LANDING_EN,
+    };
     view! {
         <Title text=t(l, "land.meta_title") />
-        <AppFrame>
-            <section class="hero">
-                <h1>{t(l, "land.h1")}</h1>
-                <p class="lead">{t(l, "land.lead")}</p>
-                <p class="btnrow">
-                    <a class="btn btn-primary" href="/login">{t(l, "land.cta_login")}</a>
-                    <a class="btn" href="#how">{t(l, "land.cta_how")}</a>
-                </p>
-                <p class="muted small">
-                    {match l {
-                        Lang::Az => view! { <a href="/en" hreflang="en">"English"</a> }.into_any(),
-                        Lang::En => view! { <a href="/" hreflang="az">"Azərbaycanca"</a> }.into_any(),
-                    }}
-                </p>
-            </section>
-            <section id="how" class="pillars">
-                {pillars
-                    .into_iter()
-                    .map(|(h, p, _)| view! {
-                        <article class="card pillar">
-                            <h2>{t(l, h)}</h2>
-                            <p>{t(l, p)}</p>
-                        </article>
-                    })
-                    .collect_view()}
-            </section>
-            <section class="card">
-                <h2>{t(l, "land.roles")}</h2>
-                <dl class="facts roles">
-                    {roles
-                        .into_iter()
-                        .map(|(r, d)| view! {
-                            <dt>{t(l, r)}</dt>
-                            <dd>{t(l, d)}</dd>
-                        })
-                        .collect_view()}
-                </dl>
-            </section>
-            <section class="card cta">
-                <h2>{t(l, "land.final")}</h2>
-                <p><a class="btn btn-primary" href="/login">{t(l, "land.cta_login")}</a></p>
-            </section>
-        </AppFrame>
+        <Meta name="description" content=t(l, "land.meta_desc") />
+        <div class="site" inner_html=html></div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fragments_are_imported_and_clean() {
+        for html in [LANDING_AZ, LANDING_EN] {
+            assert!(html.contains("site-header"));
+            assert!(html.contains(r#"href="/login" rel="external""#));
+            assert!(!html.contains(".html\""), "prototype links must be rewired");
+            for bad in ['\u{2014}', '\u{2013}', '\u{201C}', '\u{201D}'] {
+                assert!(!html.contains(bad));
+            }
+        }
     }
 }
