@@ -6,7 +6,6 @@ default-members = ["crates/domain", "crates/app", "crates/server"]
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-license = "UNLICENSED"
 
 [workspace.dependencies]
 leptos = { version = "0.8" }
