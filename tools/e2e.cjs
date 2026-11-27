@@ -116,6 +116,10 @@ async function clickText(page, selector, text) {
     attach(page, "public");
     page.setDefaultTimeout(20000);
     await visit(page, "/", "landing");
+    // landing invite form -> /join/<CODE>
+    await page.type("#giris input[name=code]", "demo2026");
+    await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0" }), page.click("#giris form button[type=submit]")]);
+    if (!page.url().endsWith("/join/DEMO2026")) problems.push(`[landing] invite form went to ${page.url()}`);
     await visit(page, "/en", "landing-en", { shoot: false });
     await visit(page, "/login", "login");
     await visit(page, "/join/DEMO2026", "join", { shoot: true });

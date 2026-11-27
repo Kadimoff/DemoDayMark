@@ -88,6 +88,7 @@ pub fn build_app(state: AppState) -> Router {
         )
         .route("/files/{id}", get(download))
         .route("/healthz", get(health))
+        .route("/join", get(join_redirect))
         .nest_service("/style", ServeDir::new(style_dir))
         .leptos_routes_with_context(
             &state,
@@ -235,6 +236,18 @@ async fn logout(State(st): State<AppState>, req: Request) -> Response {
         HeaderValue::from_str(&auth::clear_session_cookie()).unwrap(),
     );
     res
+}
+
+/// Landing invite form: `/join?code=abc 12` -> `/join/ABC12`.
+async fn join_redirect(
+    axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let code = svc::account::normalize_code(q.get("code").map(|s| s.as_str()).unwrap_or(""));
+    if code.is_empty() {
+        Redirect::to("/login").into_response()
+    } else {
+        Redirect::to(&format!("/join/{code}")).into_response()
+    }
 }
 
 async fn health(State(st): State<AppState>) -> Response {

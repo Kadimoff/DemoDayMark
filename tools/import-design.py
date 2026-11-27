@@ -49,6 +49,10 @@ def body_fragment(name):
         return f'href="{target}" rel="external"'
 
     body = re.sub(r'href="([a-z0-9-]+\.html)"', fix, body)
+    # the invite-code form posts the code to /join?code=..., the server redirects to /join/<CODE>
+    body = body.replace('<form class="card" action="app-home.html">', '<form class="card" action="/join" method="get">')
+    if '.html"' in body:
+        raise SystemExit(f"unrewritten .html reference in {name}")
     left = re.findall(r'(?:href|src)="(?!https?:|mailto:|#|/)([^"]+)"', body)
     if left:
         raise SystemExit(f"unrewritten relative links in {name}: {left}")
