@@ -18,6 +18,7 @@ fn DdHead(title: &'static str) -> impl IntoView {
         <Title text=format!("{} | munsif.im", tr(l, title)) />
         <Stylesheet id="dd-css" href=format!("/style/demoday.css?v={}", crate::ASSET_VERSION) />
     }
+    .into_any()
 }
 
 #[component]
@@ -68,6 +69,7 @@ pub fn TeamLoginView() -> impl IntoView {
             <ErrLine err />
         </main>
     }
+    .into_any()
 }
 
 #[component]
@@ -85,6 +87,13 @@ pub fn TeamView() -> impl IntoView {
             match client::get::<TeamState>("/dd/api/team/state").await {
                 Ok(s) => {
                     clock.sync(s.stage.server_now);
+                    // "you're next" / "on stage": buzz once when it changes
+                    let before = st
+                        .with_untracked(|o| o.as_ref().map(|o| (o.queue.ahead, o.queue.on_stage)));
+                    let now = (s.queue.ahead, s.queue.on_stage);
+                    if before.is_some() && before != Some(now) && (now.0 == Some(0) || now.1) {
+                        client::vibrate(400);
+                    }
                     st.try_set(Some(s));
                 }
                 Err(f) if f.status == 401 => {
@@ -127,7 +136,9 @@ pub fn TeamView() -> impl IntoView {
         Some(((d - clock.now.get()) / 1000).max(0))
     });
     let on_stage = move || st.with(|s| s.as_ref().map(|s| s.queue.on_stage).unwrap_or(false));
-    let v = Memo::new(move |_| st.with(|s| s.as_ref().map(|s| view_of(&s.stage.timer, clock.now.get()))));
+    let v = Memo::new(move |_| {
+        st.with(|s| s.as_ref().map(|s| view_of(&s.stage.timer, clock.now.get())))
+    });
     view! {
         <DdHead title="dd.t.title" />
         <main class="dd-phone dd-team">
@@ -157,7 +168,7 @@ pub fn TeamView() -> impl IntoView {
                 {move || st.with(|s| s.as_ref().map(|s| s.queue.clone())).map(|q| {
                     let (cls, text) = if q.on_stage {
                         ("is-stage", tr(l, "dd.t.on_stage").to_string())
-                    } else if q.ahead == Some(1) {
+                    } else if q.ahead == Some(0) {
                         ("is-next", tr(l, "dd.t.you_next").to_string())
                     } else if let Some(n) = q.ahead {
                         ("", format!("{} {n}", tr(l, "dd.t.ahead")))
@@ -258,6 +269,7 @@ pub fn TeamView() -> impl IntoView {
             </Show>
         </main>
     }
+    .into_any()
 }
 
 #[component]
@@ -265,7 +277,11 @@ fn TeamProfile(st: RwSignal<Option<TeamState>>, err: RwSignal<Option<Fail>>) -> 
     let l = lang();
     let s0 = st.get_untracked();
     let project = RwSignal::new(s0.as_ref().map(|s| s.project.clone()).unwrap_or_default());
-    let members = RwSignal::new(s0.as_ref().map(|s| s.members.join("\n")).unwrap_or_default());
+    let members = RwSignal::new(
+        s0.as_ref()
+            .map(|s| s.members.join("\n"))
+            .unwrap_or_default(),
+    );
     let site = RwSignal::new(s0.as_ref().map(|s| s.site_url.clone()).unwrap_or_default());
     let saved = RwSignal::new(false);
     view! {
@@ -291,6 +307,7 @@ fn TeamProfile(st: RwSignal<Option<TeamState>>, err: RwSignal<Option<Fail>>) -> 
             </form>
         </details>
     }
+    .into_any()
 }
 
 /// "2 gün 03:15:20" style countdown.

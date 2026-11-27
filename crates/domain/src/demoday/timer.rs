@@ -184,7 +184,12 @@ pub fn apply(t: &TimerState, action: TimerAction, now: i64) -> TimerState {
 
 /// Manual correction: `add_sec > 0` gives more time, `< 0` takes some away
 /// (within the current phase); running/paused state is kept.
-pub fn adjust(t: &TimerState, now: i64, add_sec: Option<f64>, set_remaining: Option<f64>) -> TimerState {
+pub fn adjust(
+    t: &TimerState,
+    now: i64,
+    add_sec: Option<f64>,
+    set_remaining: Option<f64>,
+) -> TimerState {
     if !t.visible {
         return *t;
     }
@@ -193,13 +198,21 @@ pub fn adjust(t: &TimerState, now: i64, add_sec: Option<f64>, set_remaining: Opt
     let pos = position(t, now).min(end);
     let mut next = pos;
     if let Some(add) = add_sec {
-        let (start, stop) = if pos < pitch { (0.0, pitch) } else { (pitch, end) };
+        let (start, stop) = if pos < pitch {
+            (0.0, pitch)
+        } else {
+            (pitch, end)
+        };
         next = start.max(stop.min(pos - add));
         if pos >= end && add > 0.0 {
             next = pitch.max(end - add);
         }
     } else if let Some(rem) = set_remaining {
-        let (phase_start, phase_end) = if pos < pitch { (0.0, pitch) } else { (pitch, end) };
+        let (phase_start, phase_end) = if pos < pitch {
+            (0.0, pitch)
+        } else {
+            (pitch, end)
+        };
         next = phase_start.max(phase_end.min(phase_end - rem));
     }
     TimerState {
@@ -239,7 +252,10 @@ mod tests {
         let t = apply(&TimerState::default(), TimerAction::Qa, T0);
         let v = view(&t, T0);
         assert_eq!((v.kind, v.remaining), (Phase::Qa, 120));
-        assert_eq!(view(&apply(&t, TimerAction::Stop, T0), T0).kind, Phase::Idle);
+        assert_eq!(
+            view(&apply(&t, TimerAction::Stop, T0), T0).kind,
+            Phase::Idle
+        );
     }
 
     #[test]

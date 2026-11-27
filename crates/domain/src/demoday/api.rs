@@ -118,7 +118,10 @@ pub enum WsMsg {
 pub enum WsIn {
     Ping,
     /// Juror: how many criteria of a draft are filled.
-    Progress { team_id: i64, filled: i64 },
+    Progress {
+        team_id: i64,
+        filled: i64,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -9,13 +9,13 @@ pub mod admin;
 pub mod export;
 pub mod files;
 pub mod hub;
+pub mod juror;
 pub mod legacy;
 pub mod public;
 pub mod qr;
 pub mod repo;
 pub mod team;
 pub mod ws;
-pub mod juror;
 
 pub use hub::Hub;
 
@@ -254,7 +254,11 @@ pub fn base_url(headers: &axum::http::HeaderMap) -> String {
     let proto = headers
         .get("x-forwarded-proto")
         .and_then(|h| h.to_str().ok())
-        .unwrap_or(if app::ssr::cookie_secure() { "https" } else { "http" });
+        .unwrap_or(if app::ssr::cookie_secure() {
+            "https"
+        } else {
+            "http"
+        });
     format!("{proto}://{host}")
 }
 
@@ -263,6 +267,11 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/dd/ws", get(ws::handler))
         // public screens
+        .route("/stage", get(public::legacy_screen))
+        .route("/stage/demo", get(public::legacy_screen))
+        .route("/timer", get(public::legacy_screen))
+        .route("/speaker", get(public::legacy_screen))
+        .route("/reveal", get(public::legacy_screen))
         .route("/dd/api/o/{slug}/state", get(public::state))
         .route("/dd/api/o/{slug}/pres/{id}", get(public::pres))
         .route("/dd/api/o/{slug}/slide", post(public::clicker))
@@ -290,7 +299,10 @@ pub fn router() -> Router<AppState> {
         .route("/dd/api/admin/state", get(admin::state))
         .route("/dd/api/admin/settings", post(admin::settings))
         .route("/dd/api/admin/criteria/save", post(admin::criterion_save))
-        .route("/dd/api/admin/criteria/delete", post(admin::criterion_delete))
+        .route(
+            "/dd/api/admin/criteria/delete",
+            post(admin::criterion_delete),
+        )
         .route("/dd/api/admin/criteria/move", post(admin::criterion_move))
         .route("/dd/api/admin/teams/save", post(admin::team_save))
         .route("/dd/api/admin/teams/delete", post(admin::team_delete))

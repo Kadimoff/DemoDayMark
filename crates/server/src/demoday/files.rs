@@ -68,7 +68,10 @@ pub async fn save_presentation(
             return Err(ApiErr::bad("dd.err.file_required"));
         }
         if bytes.len() as u64 > MAX_UPLOAD_MB * 1024 * 1024 {
-            return Err(ApiErr::new(StatusCode::PAYLOAD_TOO_LARGE, "dd.err.file_size"));
+            return Err(ApiErr::new(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "dd.err.file_size",
+            ));
         }
         let ok_type = match ext.as_str() {
             "pdf" => bytes.starts_with(b"%PDF-"),
@@ -106,10 +109,12 @@ pub async fn save_presentation(
             }
         };
         let mut tx = st.pool.begin().await?;
-        sqlx::query("update dd_team_files set active = false where team_id = $1 and kind = 'presentation'")
-            .bind(team.id)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "update dd_team_files set active = false where team_id = $1 and kind = 'presentation'",
+        )
+        .bind(team.id)
+        .execute(&mut *tx)
+        .await?;
         let f: FileRow = sqlx::query_as(
             "insert into dd_team_files (org_id, event_id, team_id, kind, path, pdf_path, orig_name, ext, size, pages, conv, uploaded_by, created_at)
              values ($1, $2, $3, 'presentation', $4, $5, $6, $7, $8, $9, $10, $11, $12)
@@ -171,11 +176,18 @@ pub async fn serve(st: &AppState, f: &FileRow) -> ApiResult<Response> {
         .map_err(|_| ApiErr::not_found())?;
     let mut res = Response::new(Body::from(bytes));
     let h = res.headers_mut();
-    h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/pdf"));
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=300"));
+    h.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/pdf"),
+    );
+    h.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, max-age=300"),
+    );
     let disp = format!(
         "inline; filename=\"{}\"",
-        f.orig_name.replace(|c: char| !c.is_ascii() || c == '"', "_")
+        f.orig_name
+            .replace(|c: char| !c.is_ascii() || c == '"', "_")
     );
     if let Ok(v) = HeaderValue::from_str(&disp) {
         h.insert(header::CONTENT_DISPOSITION, v);

@@ -187,7 +187,10 @@ pub fn public_view(
 }
 
 /// The jurors' final decision (coordinator's order) replaces the score order; rank = position.
-pub fn apply_final_order(entries: Vec<RevealEntry>, order: Option<&[i64]>) -> (Vec<RevealEntry>, bool) {
+pub fn apply_final_order(
+    entries: Vec<RevealEntry>,
+    order: Option<&[i64]>,
+) -> (Vec<RevealEntry>, bool) {
     let Some(order) = order.filter(|o| !o.is_empty()) else {
         return (entries, false);
     };
@@ -199,7 +202,11 @@ pub fn apply_final_order(entries: Vec<RevealEntry>, order: Option<&[i64]>) -> (V
             .unwrap_or(1e6 + e.rank as f64)
     };
     let mut sorted = entries.clone();
-    sorted.sort_by(|a, b| pos(a).partial_cmp(&pos(b)).unwrap_or(std::cmp::Ordering::Equal));
+    sorted.sort_by(|a, b| {
+        pos(a)
+            .partial_cmp(&pos(b))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     let changed = sorted
         .iter()
         .zip(entries.iter())

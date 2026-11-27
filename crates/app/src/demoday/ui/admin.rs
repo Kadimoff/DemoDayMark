@@ -4,7 +4,9 @@
 
 use super::super::client::{self, Clock, Fail};
 use super::super::i18n::tr;
-use super::{clock_text, fail_text, fmt2, fmt_local, lang, phase_key, urgency, view_of, Conn, ErrLine, Ring};
+use super::{
+    clock_text, fail_text, fmt2, fmt_local, lang, phase_key, urgency, view_of, Conn, ErrLine, Ring,
+};
 use crate::ui::AppFrame;
 use domain::demoday::api::*;
 use domain::demoday::timer::Phase;
@@ -30,11 +32,17 @@ impl Adm {
                 Ok(s) => {
                     self.clock.sync(s.stage.server_now);
                     self.progress.try_set(s.progress.clone());
-                    self.online.try_set(s.jurors.iter().filter(|j| j.online).map(|j| j.id).collect());
+                    self.online
+                        .try_set(s.jurors.iter().filter(|j| j.online).map(|j| j.id).collect());
                     self.st.try_set(Some(s));
                     self.gate.try_set(None);
                 }
-                Err(f) if f.status == 401 || f.status == 403 || f.key == "dd.err.not_enabled" || f.status == 404 => {
+                Err(f)
+                    if f.status == 401
+                        || f.status == 403
+                        || f.key == "dd.err.not_enabled"
+                        || f.status == 404 =>
+                {
                     self.gate.try_set(Some(f));
                 }
                 Err(f) => {
@@ -52,7 +60,8 @@ impl Adm {
         client::act(url, body, self.err);
     }
     pub fn ro(self) -> bool {
-        self.st.with(|s| s.as_ref().map(|s| s.archived).unwrap_or(true))
+        self.st
+            .with(|s| s.as_ref().map(|s| s.archived).unwrap_or(true))
     }
 }
 
@@ -74,7 +83,9 @@ pub fn use_admin(tick_ms: u64, live: bool) -> Adm {
         let lv = client::live(
             "as=admin".into(),
             move |m| match m {
-                WsMsg::Hello { server_now, stage, .. } => {
+                WsMsg::Hello {
+                    server_now, stage, ..
+                } => {
                     a.clock.sync(server_now);
                     a.st.try_update(|s| {
                         if let Some(s) = s {
@@ -90,7 +101,9 @@ pub fn use_admin(tick_ms: u64, live: bool) -> Adm {
                         }
                     });
                 }
-                WsMsg::Results | WsMsg::Config | WsMsg::Reveal { .. } | WsMsg::Notice { .. } => a.reload(),
+                WsMsg::Results | WsMsg::Config | WsMsg::Reveal { .. } | WsMsg::Notice { .. } => {
+                    a.reload()
+                }
                 WsMsg::Locked { locked } => {
                     a.st.try_update(|s| {
                         if let Some(s) = s {
@@ -98,7 +111,11 @@ pub fn use_admin(tick_ms: u64, live: bool) -> Adm {
                         }
                     });
                 }
-                WsMsg::Progress { juror_id, team_id, filled } => {
+                WsMsg::Progress {
+                    juror_id,
+                    team_id,
+                    filled,
+                } => {
                     a.progress.try_update(|p| {
                         p.retain(|x| !(x.0 == juror_id && x.1 == team_id));
                         p.push((juror_id, team_id, filled));
@@ -175,6 +192,7 @@ fn SubNav(active: &'static str) -> impl IntoView {
             }).collect_view()}
         </nav>
     }
+    .into_any()
 }
 
 #[component]
@@ -195,6 +213,7 @@ fn Head(a: Adm, title: &'static str, active: &'static str) -> impl IntoView {
         <ErrLine err=a.err />
         <Gate a />
     }
+    .into_any()
 }
 
 // ---------------- setup ----------------
@@ -232,6 +251,7 @@ pub fn SetupView() -> impl IntoView {
             </Show>
         </AppFrame>
     }
+    .into_any()
 }
 
 fn num(s: &str) -> Option<i64> {
@@ -248,7 +268,8 @@ fn SettingsTab(a: Adm) -> impl IntoView {
     let s0 = a.st.get_untracked().map(|s| s.settings).unwrap_or_default();
     let name = RwSignal::new(s0.name.clone());
     let date = RwSignal::new(s0.date.clone());
-    let pitch = RwSignal::new((s0.pitch_sec / 60).to_string() + ":" + &format!("{:02}", s0.pitch_sec % 60));
+    let pitch =
+        RwSignal::new((s0.pitch_sec / 60).to_string() + ":" + &format!("{:02}", s0.pitch_sec % 60));
     let qa = RwSignal::new((s0.qa_sec / 60).to_string() + ":" + &format!("{:02}", s0.qa_sec % 60));
     let incl = RwSignal::new(s0.include_entry);
     let emax = RwSignal::new(s0.entry_max.to_string());
@@ -267,7 +288,9 @@ fn SettingsTab(a: Adm) -> impl IntoView {
     let mmss = |s: &str| -> Option<i64> {
         let s = s.trim();
         match s.split_once(':') {
-            Some((m, ss)) => Some(m.trim().parse::<i64>().ok()? * 60 + ss.trim().parse::<i64>().ok()?),
+            Some((m, ss)) => {
+                Some(m.trim().parse::<i64>().ok()? * 60 + ss.trim().parse::<i64>().ok()?)
+            }
             None => s.parse::<i64>().ok().map(|m| m * 60),
         }
     };
@@ -294,7 +317,10 @@ fn SettingsTab(a: Adm) -> impl IntoView {
             <label class="dd-check"><input type="checkbox" prop:checked=move || sig.get() on:change=move |e| sig.set(event_target_checked(&e)) />{tr(l, key)}</label>
         }
     };
-    let field = move |id: &'static str, key: &'static str, sig: RwSignal<String>, kind: &'static str| {
+    let field = move |id: &'static str,
+                      key: &'static str,
+                      sig: RwSignal<String>,
+                      kind: &'static str| {
         view! {
             <div class="dd-field">
                 <label class="dd-label" for=id>{tr(l, key)}</label>
@@ -335,6 +361,7 @@ fn SettingsTab(a: Adm) -> impl IntoView {
             </fieldset>
         </form>
     }
+    .into_any()
 }
 
 /// `datetime-local` value in the browser's zone.
@@ -374,7 +401,9 @@ fn parse_input_dt(s: &str) -> Option<i64> {
 #[component]
 fn CriteriaTab(a: Adm) -> impl IntoView {
     let l = lang();
-    let crit = Memo::new(move |_| a.st.with(|s| s.as_ref().map(|s| s.criteria.clone()).unwrap_or_default()));
+    let crit = Memo::new(move |_| {
+        a.st.with(|s| s.as_ref().map(|s| s.criteria.clone()).unwrap_or_default())
+    });
     let edit: RwSignal<Option<i64>> = RwSignal::new(None);
     let name = RwSignal::new(String::new());
     let desc = RwSignal::new(String::new());
@@ -383,7 +412,11 @@ fn CriteriaTab(a: Adm) -> impl IntoView {
     let start = move |c: Option<domain::demoday::scoring::Criterion>| {
         edit.set(Some(c.as_ref().map(|c| c.id).unwrap_or(0)));
         name.set(c.as_ref().map(|c| c.name.clone()).unwrap_or_default());
-        desc.set(c.as_ref().map(|c| c.description.clone()).unwrap_or_default());
+        desc.set(
+            c.as_ref()
+                .map(|c| c.description.clone())
+                .unwrap_or_default(),
+        );
         max.set(c.as_ref().map(|c| c.max_score).unwrap_or(10).to_string());
     };
     view! {
@@ -437,12 +470,15 @@ fn CriteriaTab(a: Adm) -> impl IntoView {
             }}
         </section>
     }
+    .into_any()
 }
 
 pub fn confirm(msg: &str) -> bool {
     #[cfg(feature = "hydrate")]
     {
-        web_sys::window().and_then(|w| w.confirm_with_message(msg).ok()).unwrap_or(false)
+        web_sys::window()
+            .and_then(|w| w.confirm_with_message(msg).ok())
+            .unwrap_or(false)
     }
     #[cfg(not(feature = "hydrate"))]
     {
@@ -454,7 +490,9 @@ pub fn confirm(msg: &str) -> bool {
 #[component]
 fn TeamsTab(a: Adm) -> impl IntoView {
     let l = lang();
-    let teams = Memo::new(move |_| a.st.with(|s| s.as_ref().map(|s| s.teams.clone()).unwrap_or_default()));
+    let teams = Memo::new(move |_| {
+        a.st.with(|s| s.as_ref().map(|s| s.teams.clone()).unwrap_or_default())
+    });
     let edit: RwSignal<Option<i64>> = RwSignal::new(None);
     let name = RwSignal::new(String::new());
     let project = RwSignal::new(String::new());
@@ -467,7 +505,12 @@ fn TeamsTab(a: Adm) -> impl IntoView {
         edit.set(Some(t.as_ref().map(|t| t.id).unwrap_or(0)));
         name.set(t.as_ref().map(|t| t.name.clone()).unwrap_or_default());
         project.set(t.as_ref().map(|t| t.project.clone()).unwrap_or_default());
-        entry.set(t.as_ref().and_then(|t| t.entry_score).map(|v| v.to_string()).unwrap_or_default());
+        entry.set(
+            t.as_ref()
+                .and_then(|t| t.entry_score)
+                .map(|v| v.to_string())
+                .unwrap_or_default(),
+        );
         active.set(t.as_ref().map(|t| t.active).unwrap_or(true));
     };
     let pptx = move || a.st.with(|s| s.as_ref().map(|s| s.pptx).unwrap_or(false));
@@ -600,16 +643,21 @@ fn TeamsTab(a: Adm) -> impl IntoView {
             </table>
         </section>
     }
+    .into_any()
 }
 
 #[component]
 fn JurorsTab(a: Adm) -> impl IntoView {
     let l = lang();
-    let jurors = Memo::new(move |_| a.st.with(|s| s.as_ref().map(|s| s.jurors.clone()).unwrap_or_default()));
+    let jurors = Memo::new(move |_| {
+        a.st.with(|s| s.as_ref().map(|s| s.jurors.clone()).unwrap_or_default())
+    });
     let name = RwSignal::new(String::new());
     let ttl = RwSignal::new("24".to_string());
     let invites: RwSignal<Vec<Invite>> = RwSignal::new(Vec::new());
-    let pick = Memo::new(move |_| a.st.with(|s| s.as_ref().and_then(|s| s.juror_pick_link.clone())));
+    let pick = Memo::new(move |_| {
+        a.st.with(|s| s.as_ref().and_then(|s| s.juror_pick_link.clone()))
+    });
     let pick_svg: RwSignal<Option<String>> = RwSignal::new(None);
     let ttl_h = move || num(&ttl.get_untracked()).unwrap_or(24);
     let add_invite = move |i: Invite| {
@@ -727,12 +775,15 @@ fn JurorsTab(a: Adm) -> impl IntoView {
             }}
         </section>
     }
+    .into_any()
 }
 
 #[component]
 fn ScreensTab(a: Adm) -> impl IntoView {
     let l = lang();
-    let slug = move || a.st.with(|s| s.as_ref().map(|s| s.org_slug.clone()).unwrap_or_default());
+    let slug = move || {
+        a.st.with(|s| s.as_ref().map(|s| s.org_slug.clone()).unwrap_or_default())
+    };
     let screens = [
         ("stage", "dd.screen.stage", "dd.screens.stage_help"),
         ("timer", "dd.screen.timer", "dd.screens.timer_help"),
@@ -760,6 +811,7 @@ fn ScreensTab(a: Adm) -> impl IntoView {
             </div>
         </section>
     }
+    .into_any()
 }
 
 // ---------------- live panel ----------------
@@ -768,7 +820,9 @@ fn ScreensTab(a: Adm) -> impl IntoView {
 fn TimerControls(a: Adm, big: bool) -> impl IntoView {
     let l = lang();
     let ro = move || a.ro();
-    let running = move || a.st.with(|s| s.as_ref().map(|s| s.stage.timer.running).unwrap_or(false));
+    let running = move || {
+        a.st.with(|s| s.as_ref().map(|s| s.stage.timer.running).unwrap_or(false))
+    };
     let tm = move |action: &'static str| a.stage("/dd/api/admin/timer", json!({"action": action}));
     view! {
         <div class=if big { "dd-tctl dd-tctl--big" } else { "dd-tctl" }>
@@ -782,17 +836,50 @@ fn TimerControls(a: Adm, big: bool) -> impl IntoView {
             <button type="button" class="dd-btn" disabled=ro on:click=move |_| tm("reset")>{tr(l, "dd.t.reset")}</button>
         </div>
     }
+    .into_any()
 }
 
 #[component]
 fn StageCard(a: Adm) -> impl IntoView {
     let l = lang();
-    let v = Memo::new(move |_| a.st.with(|s| s.as_ref().map(|s| view_of(&s.stage.timer, a.clock.now.get()))));
-    let frac = Signal::derive(move || v.get().map(|v| if v.phase_total > 0 { v.remaining_exact / v.phase_total as f64 } else { 0.0 }).unwrap_or(1.0));
-    let cls = Signal::derive(move || v.get().map(|v| format!("{} {}", urgency(&v), if v.kind == Phase::Qa { "is-qa" } else { "" })).unwrap_or_default());
-    let label = Signal::derive(move || v.get().map(|v| clock_text(v.remaining)).unwrap_or_default());
+    let v = Memo::new(move |_| {
+        a.st.with(|s| {
+            s.as_ref()
+                .map(|s| view_of(&s.stage.timer, a.clock.now.get()))
+        })
+    });
+    let frac = Signal::derive(move || {
+        v.get()
+            .map(|v| {
+                if v.phase_total > 0 {
+                    v.remaining_exact / v.phase_total as f64
+                } else {
+                    0.0
+                }
+            })
+            .unwrap_or(1.0)
+    });
+    let cls = Signal::derive(move || {
+        v.get()
+            .map(|v| {
+                format!(
+                    "{} {}",
+                    urgency(&v),
+                    if v.kind == Phase::Qa { "is-qa" } else { "" }
+                )
+            })
+            .unwrap_or_default()
+    });
+    let label =
+        Signal::derive(move || v.get().map(|v| clock_text(v.remaining)).unwrap_or_default());
     let ro = move || a.ro();
-    let mode = move || a.st.with(|s| s.as_ref().map(|s| s.stage.show.mode.clone()).unwrap_or_default());
+    let mode = move || {
+        a.st.with(|s| {
+            s.as_ref()
+                .map(|s| s.stage.show.mode.clone())
+                .unwrap_or_default()
+        })
+    };
     view! {
         <section class="card dd-stagecard" aria-label=tr(l, "dd.live.stage")>
             <div class="dd-stagecard__top">
@@ -819,6 +906,7 @@ fn StageCard(a: Adm) -> impl IntoView {
             </div>
         </section>
     }
+    .into_any()
 }
 
 #[component]
@@ -851,13 +939,28 @@ pub fn LiveView() -> impl IntoView {
             </Show>
         </AppFrame>
     }
+    .into_any()
 }
 
 #[component]
 fn OrderCard(a: Adm) -> impl IntoView {
     let l = lang();
-    let teams = Memo::new(move |_| a.st.with(|s| s.as_ref().map(|s| s.teams.iter().filter(|t| t.active).cloned().collect::<Vec<_>>()).unwrap_or_default()));
-    let cur = Memo::new(move |_| a.st.with(|s| s.as_ref().and_then(|s| s.stage.team.as_ref().map(|t| t.id))));
+    let teams = Memo::new(move |_| {
+        a.st.with(|s| {
+            s.as_ref()
+                .map(|s| {
+                    s.teams
+                        .iter()
+                        .filter(|t| t.active)
+                        .cloned()
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default()
+        })
+    });
+    let cur = Memo::new(move |_| {
+        a.st.with(|s| s.as_ref().and_then(|s| s.stage.team.as_ref().map(|t| t.id)))
+    });
     view! {
         <section class="card dd-order" aria-label=tr(l, "dd.live.order")>
             <h2>{tr(l, "dd.live.order")}</h2>
@@ -878,6 +981,7 @@ fn OrderCard(a: Adm) -> impl IntoView {
             </ol>
         </section>
     }
+    .into_any()
 }
 
 #[component]
@@ -887,8 +991,16 @@ fn Progress(a: Adm) -> impl IntoView {
         a.st.with(|s| {
             s.as_ref().map(|s| {
                 (
-                    s.jurors.iter().filter(|j| j.active).cloned().collect::<Vec<_>>(),
-                    s.teams.iter().filter(|t| t.active).map(|t| (t.id, t.name.clone())).collect::<Vec<_>>(),
+                    s.jurors
+                        .iter()
+                        .filter(|j| j.active)
+                        .cloned()
+                        .collect::<Vec<_>>(),
+                    s.teams
+                        .iter()
+                        .filter(|t| t.active)
+                        .map(|t| (t.id, t.name.clone()))
+                        .collect::<Vec<_>>(),
                     s.results.matrix.clone(),
                     s.criteria.len() as i64,
                     s.stage.team.as_ref().map(|t| t.id),
@@ -897,7 +1009,9 @@ fn Progress(a: Adm) -> impl IntoView {
         })
     });
     move || {
-        let Some((jurors, teams, matrix, ncrit, cur)) = data.get() else { return ().into_any() };
+        let Some((jurors, teams, matrix, ncrit, cur)) = data.get() else {
+            return ().into_any();
+        };
         let online = a.online.get();
         let prog = a.progress.get();
         view! {
@@ -952,7 +1066,9 @@ fn ResultsCard(a: Adm) -> impl IntoView {
     let l = lang();
     let r = Memo::new(move |_| a.st.with(|s| s.as_ref().map(|s| s.results.clone())));
     move || {
-        let Some(r) = r.get() else { return ().into_any() };
+        let Some(r) = r.get() else {
+            return ().into_any();
+        };
         view! {
             <section class="card" aria-label=tr(l, "dd.live.results")>
                 <div class="dd-row dd-row--between">
@@ -993,7 +1109,9 @@ fn RevealCard(a: Adm) -> impl IntoView {
     let rv = Memo::new(move |_| a.st.with(|s| s.as_ref().map(|s| s.reveal.clone())));
     let op = move |o: &'static str| a.post("/dd/api/admin/reveal", json!({"op": o}));
     move || {
-        let Some(r) = rv.get() else { return ().into_any() };
+        let Some(r) = rv.get() else {
+            return ().into_any();
+        };
         view! {
             <section class="card" aria-label=tr(l, "dd.live.reveal")>
                 <div class="dd-row dd-row--between">
@@ -1028,7 +1146,12 @@ fn RevealCard(a: Adm) -> impl IntoView {
 pub fn PultView() -> impl IntoView {
     let a = use_admin(250, true);
     let l = lang();
-    let v = Memo::new(move |_| a.st.with(|s| s.as_ref().map(|s| view_of(&s.stage.timer, a.clock.now.get()))));
+    let v = Memo::new(move |_| {
+        a.st.with(|s| {
+            s.as_ref()
+                .map(|s| view_of(&s.stage.timer, a.clock.now.get()))
+        })
+    });
     let ro = move || a.ro();
     view! {
         <Title text=format!("{} | munsif.im", tr(l, "dd.nav.pult")) />
@@ -1056,6 +1179,7 @@ pub fn PultView() -> impl IntoView {
             </Show>
         </main>
     }
+    .into_any()
 }
 
 // ---------------- printable QR sheet ----------------
@@ -1110,18 +1234,21 @@ pub fn QrView() -> impl IntoView {
                 {(which.get() != "jurors").then(|| view! {
                     <section class="dd-sheet">
                         <h2>{format!("{}: {}", s.event_name, tr(l, "dd.tab.teams"))}</h2>
+                        {s.teams.is_empty().then(|| view! { <p class="muted noprint">{tr(l, "dd.qr.no_teams")}</p> })}
                         <div class="dd-qrgrid">{s.teams.clone().into_iter().map(card).collect_view()}</div>
                     </section>
                 })}
                 {(which.get() != "teams").then(|| view! {
                     <section class="dd-sheet">
                         <h2>{format!("{}: {}", s.event_name, tr(l, "dd.tab.jurors"))}</h2>
+                        {s.jurors.is_empty().then(|| view! { <p class="muted noprint">{tr(l, "dd.qr.no_jurors")}</p> })}
                         <div class="dd-qrgrid">{s.jurors.clone().into_iter().map(card).collect_view()}</div>
                     </section>
                 })}
             })}
         </main>
     }
+    .into_any()
 }
 
 // ---------------- history ----------------
@@ -1159,8 +1286,7 @@ pub fn HistoryView() -> impl IntoView {
         "update" => "dd.h.update",
         "team.delete" => "dd.h.team_delete",
         "juror.delete" => "dd.h.juror_delete",
-        "criterion.delete" => "dd.h.crit_delete",
-        "reset" => "dd.h.reset",
+        "wipe" => "dd.h.reset",
         _ => "dd.h.other",
     };
     view! {
@@ -1208,4 +1334,5 @@ pub fn HistoryView() -> impl IntoView {
             </Show>
         </AppFrame>
     }
+    .into_any()
 }

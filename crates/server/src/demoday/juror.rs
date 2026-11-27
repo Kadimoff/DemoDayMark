@@ -23,12 +23,14 @@ use sqlx::PgPool;
 
 fn valid_op_id(s: &str) -> bool {
     (8..=64).contains(&s.len())
-        && s
-            .chars()
+        && s.chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
-async fn invite_row(pool: &PgPool, code: &str) -> ApiResult<Option<(i64, i64, i64, i64, Option<i64>, Option<i64>)>> {
+async fn invite_row(
+    pool: &PgPool,
+    code: &str,
+) -> ApiResult<Option<(i64, i64, i64, i64, Option<i64>, Option<i64>)>> {
     Ok(sqlx::query_as(
         "select id, juror_id, event_id, expires_at, used_at, revoked_at from dd_invites where token_hash = $1",
     )
@@ -38,10 +40,17 @@ async fn invite_row(pool: &PgPool, code: &str) -> ApiResult<Option<(i64, i64, i6
 }
 
 fn clean_code(s: &str) -> String {
-    s.trim().chars().filter(|c| c.is_ascii_alphanumeric()).take(80).collect()
+    s.trim()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .take(80)
+        .collect()
 }
 
-pub async fn invite_info(State(st): State<AppState>, Path(code): Path<String>) -> ApiResult<Response> {
+pub async fn invite_info(
+    State(st): State<AppState>,
+    Path(code): Path<String>,
+) -> ApiResult<Response> {
     let code = clean_code(&code);
     let row = invite_row(&st.pool, &code).await?;
     let Some((_, _, event, exp, used, revoked)) = row else {
@@ -79,7 +88,12 @@ pub struct RedeemIn {
 }
 
 fn clean_name(s: &str) -> Option<String> {
-    let n: String = s.trim().chars().filter(|c| !c.is_control()).take(80).collect();
+    let n: String = s
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(80)
+        .collect();
     (n.chars().count() >= 2).then_some(n)
 }
 
@@ -147,7 +161,10 @@ async fn pick_event(pool: &PgPool, code: &str) -> ApiResult<Option<EventRow>> {
     }
 }
 
-pub async fn pick_info(State(st): State<AppState>, Path(code): Path<String>) -> ApiResult<Response> {
+pub async fn pick_info(
+    State(st): State<AppState>,
+    Path(code): Path<String>,
+) -> ApiResult<Response> {
     let code = clean_code(&code).to_uppercase();
     let ev = pick_event(&st.pool, &code).await?;
     let (valid, name, reason) = match ev {
@@ -273,7 +290,11 @@ pub async fn apply_score(
     juror_name: &str,
     b: &ScoreSubmit,
 ) -> ApiResult<(ScoreResult, bool)> {
-    let op = b.op_id.as_deref().filter(|s| valid_op_id(s)).map(|s| s.to_string());
+    let op = b
+        .op_id
+        .as_deref()
+        .filter(|s| valid_op_id(s))
+        .map(|s| s.to_string());
     // read before the transaction: a transaction holds a pool connection
     let team = repo::team(pool, ev.id, b.team_id).await?;
     let criteria = repo::criteria(pool, ev.id).await?;
@@ -315,11 +336,13 @@ pub async fn apply_score(
             Some(t) if t.active => {}
             _ => return Err(ApiErr::new(StatusCode::NOT_FOUND, "dd.err.team")),
         }
-        if note.chars().count() > 2000 || b.tags.len() > 30 || b.tags.iter().any(|t| t.chars().count() > 80) {
+        if note.chars().count() > 2000
+            || b.tags.len() > 30
+            || b.tags.iter().any(|t| t.chars().count() > 80)
+        {
             return Err(ApiErr::bad("dd.err.values"));
         }
-        if b
-            .values
+        if b.values
             .values()
             .any(|v| !v.is_finite() || v.fract() != 0.0 || *v < MIN_POINTS as f64 || *v > 100.0)
         {
@@ -379,7 +402,10 @@ pub async fn apply_score(
         .map(|c| (c.key.clone(), b.values[&c.key]))
         .collect();
     let feedback = ev.tags();
-    let tags: Vec<String> = feedback.into_iter().filter(|t| b.tags.contains(t)).collect();
+    let tags: Vec<String> = feedback
+        .into_iter()
+        .filter(|t| b.tags.contains(t))
+        .collect();
     let total = scoring::juror_total(&values, &criteria);
     let now = now_ms();
     let (created,): (bool,) = sqlx::query_as(
@@ -491,7 +517,10 @@ mod tests {
         assert!(super::valid_op_id("abcDEF12-_"));
         assert!(!super::valid_op_id("short"));
         assert!(!super::valid_op_id("has space 123"));
-        assert_eq!(super::clean_name(" Əli Məmmədov ").as_deref(), Some("Əli Məmmədov"));
+        assert_eq!(
+            super::clean_name(" Əli Məmmədov ").as_deref(),
+            Some("Əli Məmmədov")
+        );
         assert_eq!(super::clean_name("A"), None);
     }
 }

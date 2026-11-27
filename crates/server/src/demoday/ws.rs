@@ -30,7 +30,10 @@ fn same_origin(h: &HeaderMap) -> bool {
     let Some(origin) = h.get(header::ORIGIN).and_then(|v| v.to_str().ok()) else {
         return true;
     };
-    let host = h.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
+    let host = h
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
     origin.split("://").nth(1).map(|o| o.trim_end_matches('/')) == Some(host)
 }
 
@@ -48,7 +51,10 @@ pub async fn handler(
     let resolved: Result<(i64, Role, bool), StatusCode> = async {
         match q.role.as_deref() {
             Some("admin") => {
-                let c = ctx.as_deref().filter(|c| c.role == "coordinator").ok_or(StatusCode::UNAUTHORIZED)?;
+                let c = ctx
+                    .as_deref()
+                    .filter(|c| c.role == "coordinator")
+                    .ok_or(StatusCode::UNAUTHORIZED)?;
                 let p = c.program_id.ok_or(StatusCode::NOT_FOUND)?;
                 let ev = repo::event_for_program(&st.pool, p, c.org_id.unwrap_or(0))
                     .await
@@ -183,9 +189,15 @@ mod tests {
         let mut h = HeaderMap::new();
         assert!(super::same_origin(&h));
         h.insert(header::HOST, HeaderValue::from_static("munsif.im"));
-        h.insert(header::ORIGIN, HeaderValue::from_static("https://munsif.im"));
+        h.insert(
+            header::ORIGIN,
+            HeaderValue::from_static("https://munsif.im"),
+        );
         assert!(super::same_origin(&h));
-        h.insert(header::ORIGIN, HeaderValue::from_static("https://evil.example"));
+        h.insert(
+            header::ORIGIN,
+            HeaderValue::from_static("https://evil.example"),
+        );
         assert!(!super::same_origin(&h));
     }
 }

@@ -306,7 +306,12 @@ pub fn compute_results(inp: &ResultsInput) -> Results {
         need: active.len() as u32 * active_jurors,
         tie_break_keys,
         demo_max: dmax,
-        max_total: dmax as f64 + if inp.include_entry { inp.entry_max } else { 0.0 },
+        max_total: dmax as f64
+            + if inp.include_entry {
+                inp.entry_max
+            } else {
+                0.0
+            },
         include_entry: inp.include_entry,
         entry_max: inp.entry_max,
     }
@@ -539,7 +544,10 @@ mod tests {
             .iter()
             .map(|x| (x.team_id, x.rank, x.score))
             .collect();
-        assert_eq!(got, vec![(2, Some(1), Some(80.0)), (1, Some(2), Some(80.0))]);
+        assert_eq!(
+            got,
+            vec![(2, Some(1), Some(80.0)), (1, Some(2), Some(80.0))]
+        );
     }
 
     #[test]
@@ -571,7 +579,14 @@ mod tests {
         assert_eq!(r.ranking[0].team_id, 2);
         assert_eq!(
             r.tie_break_keys,
-            vec!["komanda", "biznes", "mehsul_bazar", "bazar", "teqdimat", "tesir"]
+            vec![
+                "komanda",
+                "biznes",
+                "mehsul_bazar",
+                "bazar",
+                "teqdimat",
+                "tesir"
+            ]
         );
     }
 
@@ -609,7 +624,13 @@ mod tests {
         );
         let t1 = r.ranking.iter().find(|x| x.team_id == 1).unwrap();
         assert_eq!((t1.n, t1.incomplete), (1, true));
-        assert!(!r.ranking.iter().find(|x| x.team_id == 2).unwrap().incomplete);
+        assert!(
+            !r.ranking
+                .iter()
+                .find(|x| x.team_id == 2)
+                .unwrap()
+                .incomplete
+        );
         let last = r.ranking.last().unwrap();
         assert_eq!((last.team_id, last.score, last.rank), (3, None, None));
     }

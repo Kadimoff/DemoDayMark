@@ -100,9 +100,16 @@ pub async fn org(pool: &PgPool, slug: &str) -> Org {
         .await
         .unwrap();
     let ctx = auth::resolve(pool, &tok).await.unwrap().unwrap();
-    let program = svc::admin::create_program(pool, &ctx, "Payız 2026", "incubation", "2026-09-01", "2026-12-31")
-        .await
-        .unwrap();
+    let program = svc::admin::create_program(
+        pool,
+        &ctx,
+        "Payız 2026",
+        "incubation",
+        "2026-09-01",
+        "2026-12-31",
+    )
+    .await
+    .unwrap();
     let ctx = auth::resolve(pool, &tok).await.unwrap().unwrap();
     assert_eq!(ctx.program_id, Some(program));
     Org {
@@ -134,7 +141,13 @@ impl Res {
     }
 }
 
-pub async fn call(app: &axum::Router, method: &str, uri: &str, cookie: &str, body: Option<Value>) -> Res {
+pub async fn call(
+    app: &axum::Router,
+    method: &str,
+    uri: &str,
+    cookie: &str,
+    body: Option<Value>,
+) -> Res {
     let mut b = Request::builder()
         .method(method)
         .uri(uri)
@@ -173,8 +186,19 @@ pub async fn post(app: &axum::Router, uri: &str, cookie: &str, body: Value) -> R
 
 /// Enables DemoDay with `teams` teams (entry scores 40, 41, ...) and `jurors`
 /// jurors that redeem their QR; returns (team ids, juror cookies).
-pub async fn demoday(app: &axum::Router, o: &Org, teams: usize, jurors: usize) -> (Vec<i64>, Vec<String>) {
-    let r = post(app, "/dd/api/admin/enable", &o.coord, serde_json::json!({"name": format!("{} DemoDay", o.slug)})).await;
+pub async fn demoday(
+    app: &axum::Router,
+    o: &Org,
+    teams: usize,
+    jurors: usize,
+) -> (Vec<i64>, Vec<String>) {
+    let r = post(
+        app,
+        "/dd/api/admin/enable",
+        &o.coord,
+        serde_json::json!({"name": format!("{} DemoDay", o.slug)}),
+    )
+    .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     let mut ids = Vec::new();
     for i in 0..teams {
@@ -190,11 +214,23 @@ pub async fn demoday(app: &axum::Router, o: &Org, teams: usize, jurors: usize) -
     }
     let mut cookies = Vec::new();
     for i in 0..jurors {
-        let r = post(app, "/dd/api/admin/jurors/add", &o.coord, serde_json::json!({})).await;
+        let r = post(
+            app,
+            "/dd/api/admin/jurors/add",
+            &o.coord,
+            serde_json::json!({}),
+        )
+        .await;
         assert_eq!(r.status, StatusCode::OK, "{}", r.body);
         let link = r.json()["link"].as_str().unwrap().to_string();
         let code = link.rsplit('/').next().unwrap().to_string();
-        let r = post(app, "/dd/api/j/redeem", "", serde_json::json!({"code": code, "name": format!("Münsif {} {}", o.slug, i + 1)})).await;
+        let r = post(
+            app,
+            "/dd/api/j/redeem",
+            "",
+            serde_json::json!({"code": code, "name": format!("Münsif {} {}", o.slug, i + 1)}),
+        )
+        .await;
         assert_eq!(r.status, StatusCode::OK, "{}", r.body);
         cookies.push(r.cookie("mjj").unwrap());
     }
@@ -206,7 +242,10 @@ pub fn values(state: &Value, v: i64) -> Value {
     let mut m = serde_json::Map::new();
     for c in state["criteria"].as_array().unwrap() {
         let max = c["max_score"].as_i64().unwrap();
-        m.insert(c["key"].as_str().unwrap().to_string(), Value::from(v.min(max)));
+        m.insert(
+            c["key"].as_str().unwrap().to_string(),
+            Value::from(v.min(max)),
+        );
     }
     Value::Object(m)
 }
@@ -216,16 +255,21 @@ pub async fn serve(app: axum::Router) -> std::net::SocketAddr {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        axum::serve(listener, app.into_make_service()).await.unwrap();
+        axum::serve(listener, app.into_make_service())
+            .await
+            .unwrap();
     });
     addr
 }
 
-pub type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+pub type Ws =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 pub async fn ws_connect(addr: std::net::SocketAddr, query: &str, cookie: &str) -> Ws {
     use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-    let mut req = format!("ws://{addr}/dd/ws?{query}").into_client_request().unwrap();
+    let mut req = format!("ws://{addr}/dd/ws?{query}")
+        .into_client_request()
+        .unwrap();
     if !cookie.is_empty() {
         req.headers_mut().insert("cookie", cookie.parse().unwrap());
     }

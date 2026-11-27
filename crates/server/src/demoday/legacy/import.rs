@@ -131,7 +131,11 @@ fn open_copy(src: &Path) -> Res<(Copy, i64, String)> {
         return Err(format!("source database is damaged: {ok}"));
     }
     let has_scores: Option<i64> = conn
-        .query_row("SELECT 1 FROM sqlite_master WHERE name = 'scores'", [], |r| r.get(0))
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE name = 'scores'",
+            [],
+            |r| r.get(0),
+        )
         .optional()
         .map_err(e("schema"))?;
     if has_scores.is_none() {
@@ -229,7 +233,10 @@ fn sb(s: &Map<String, Value>, k: &str, d: bool) -> bool {
     }
 }
 fn si(s: &Map<String, Value>, k: &str, d: i64) -> i64 {
-    s.get(k).and_then(|v| v.as_f64()).map(|x| x as i64).unwrap_or(d)
+    s.get(k)
+        .and_then(|v| v.as_f64())
+        .map(|x| x as i64)
+        .unwrap_or(d)
 }
 fn soi(s: &Map<String, Value>, k: &str) -> Option<i64> {
     s.get(k).and_then(|v| v.as_f64()).map(|x| x as i64)
@@ -256,7 +263,9 @@ fn row_map(conn: &Connection, sql: &str, org: i64) -> rusqlite::Result<Option<Ma
                 rusqlite::types::ValueRef::Null => Value::Null,
                 rusqlite::types::ValueRef::Integer(x) => Value::from(x),
                 rusqlite::types::ValueRef::Real(x) => json!(x),
-                rusqlite::types::ValueRef::Text(t) => Value::from(String::from_utf8_lossy(t).to_string()),
+                rusqlite::types::ValueRef::Text(t) => {
+                    Value::from(String::from_utf8_lossy(t).to_string())
+                }
                 rusqlite::types::ValueRef::Blob(_) => Value::Null,
             };
             m.insert(n.clone(), v);
@@ -314,7 +323,9 @@ fn events(conn: &Connection, org: i64) -> rusqlite::Result<Vec<SrcEvent>> {
         };
         let display = migrate::brand_name(
             &ss(&s, "name"),
-            s.get("product").and_then(|v| v.as_str()).unwrap_or("Hakaton"),
+            s.get("product")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Hakaton"),
         );
         let name = if archived && !name.trim().is_empty() {
             name
@@ -496,7 +507,12 @@ fn map_snapshot(v: &Value, ids: &HashMap<i64, i64>) -> Option<RevealSnapshot> {
         created_at: o.get("createdAt").and_then(|x| x.as_f64()).unwrap_or(0.0) as i64,
         max_total: o.get("maxTotal").and_then(|x| x.as_f64()).unwrap_or(100.0),
         top: reveal::clamp_top(o.get("top").and_then(|x| x.as_f64()).unwrap_or(3.0).round() as i64),
-        batch: reveal::clamp_batch(o.get("batch").and_then(|x| x.as_f64()).unwrap_or(1.0).round() as i64),
+        batch: reveal::clamp_batch(
+            o.get("batch")
+                .and_then(|x| x.as_f64())
+                .unwrap_or(1.0)
+                .round() as i64,
+        ),
         manual: o.get("manual").and_then(|x| x.as_bool()).unwrap_or(false),
         entries: entries
             .iter()
@@ -505,8 +521,16 @@ fn map_snapshot(v: &Value, ids: &HashMap<i64, i64>) -> Option<RevealSnapshot> {
                 let tid = num(e, "teamId").unwrap_or(0.0) as i64;
                 RevealEntry {
                     team_id: ids.get(&tid).copied().unwrap_or(0),
-                    name: e.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                    project: e.get("project").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                    name: e
+                        .get("name")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    project: e
+                        .get("project")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                        .to_string(),
                     rank: num(e, "rank").unwrap_or(0.0) as i64,
                     score: num(e, "score").or_else(|| num(e, "avg")).unwrap_or(0.0),
                     demo: num(e, "demo").or_else(|| num(e, "avg")).unwrap_or(0.0),
@@ -532,21 +556,23 @@ async fn ensure_org(
     active: bool,
     created: &mut Vec<String>,
 ) -> Res<i64> {
-    if let Some((id,)) = sqlx::query_as::<_, (i64,)>("select id from orgs where lower(slug) = lower($1)")
-        .bind(slug)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(e("org lookup"))?
+    if let Some((id,)) =
+        sqlx::query_as::<_, (i64,)>("select id from orgs where lower(slug) = lower($1)")
+            .bind(slug)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(e("org lookup"))?
     {
         return Ok(id);
     }
-    let (id,): (i64,) = sqlx::query_as("insert into orgs (slug, name, active) values ($1, $2, $3) returning id")
-        .bind(slug)
-        .bind(name)
-        .bind(active)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(e("org insert"))?;
+    let (id,): (i64,) =
+        sqlx::query_as("insert into orgs (slug, name, active) values ($1, $2, $3) returning id")
+            .bind(slug)
+            .bind(name)
+            .bind(active)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(e("org insert"))?;
     created.push(slug.to_string());
     Ok(id)
 }
@@ -581,8 +607,10 @@ async fn import_coordinator(
             if o == Some(org) && role == "coordinator" {
                 rep.coordinators.push(format!("{username} (exists)"));
             } else {
-                rep.warnings
-                    .push(format!("coordinator {} skipped: username taken", u.username));
+                rep.warnings.push(format!(
+                    "coordinator {} skipped: username taken",
+                    u.username
+                ));
             }
             return Ok(());
         }
@@ -636,23 +664,26 @@ async fn pg_results(
     .fetch_all(&mut *tx)
     .await
     .map_err(e("verify criteria"))?;
-    let jur: Vec<(i64, String, bool)> =
-        sqlx::query_as("select id, display_name, active from dd_jurors where event_id = $1 order by id")
+    let jur: Vec<(i64, String, bool)> = sqlx::query_as(
+        "select id, display_name, active from dd_jurors where event_id = $1 order by id",
+    )
+    .bind(event)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(e("verify jurors"))?;
+    let sc: Vec<(i64, i64, Value)> = sqlx::query_as(
+        "select juror_id, team_id, vals from dd_scores where event_id = $1 order by id",
+    )
+    .bind(event)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(e("verify scores"))?;
+    let (hist,): (i64,) =
+        sqlx::query_as("select count(*) from dd_score_history where event_id = $1")
             .bind(event)
-            .fetch_all(&mut *tx)
+            .fetch_one(&mut *tx)
             .await
-            .map_err(e("verify jurors"))?;
-    let sc: Vec<(i64, i64, Value)> =
-        sqlx::query_as("select juror_id, team_id, vals from dd_scores where event_id = $1 order by id")
-            .bind(event)
-            .fetch_all(&mut *tx)
-            .await
-            .map_err(e("verify scores"))?;
-    let (hist,): (i64,) = sqlx::query_as("select count(*) from dd_score_history where event_id = $1")
-        .bind(event)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(e("verify history"))?;
+            .map_err(e("verify history"))?;
     let st: Vec<ScoreTeam> = teams
         .iter()
         .map(|t| ScoreTeam {
@@ -834,7 +865,14 @@ async fn run(
                 .push(format!("org {} has no teams or scores: skipped", o.slug));
             continue;
         }
-        let org_id = ensure_org(&mut tx, &target_slug, &o.name, o.active, &mut rep.orgs_created).await?;
+        let org_id = ensure_org(
+            &mut tx,
+            &target_slug,
+            &o.name,
+            o.active,
+            &mut rep.orgs_created,
+        )
+        .await?;
         for u in admins(conn, o.id).map_err(e("read users"))? {
             import_coordinator(&mut tx, org_id, &target_slug, &u, rep).await?;
         }
@@ -906,8 +944,15 @@ async fn run(
             .map_err(e("program insert"))?;
             er.program_id = Some(program);
             let tags = json_text(s, "feedback_tags_json").unwrap_or_else(|| {
-                json!(["Güclü texnologiya", "Güclü komanda", "Yüksək B2B potensialı", "Aydın gəlir modeli",
-                       "GTM strategiyası qeyri-müəyyən", "Trakşn aydın deyil", "Rəqabət riski"])
+                json!([
+                    "Güclü texnologiya",
+                    "Güclü komanda",
+                    "Yüksək B2B potensialı",
+                    "Aydın gəlir modeli",
+                    "GTM strategiyası qeyri-müəyyən",
+                    "Trakşn aydın deyil",
+                    "Rəqabət riski"
+                ])
             });
             let stage_mode = if ss(s, "stage_mode") == "timer" {
                 "timer"
@@ -1045,7 +1090,8 @@ async fn run(
             er.jurors = d.jurors.len();
             let mut skipped_scores = 0usize;
             for sc in &d.scores {
-                let (Some(j), Some(t)) = (juror_ids.get(&sc.juror_id), team_ids.get(&sc.team_id)) else {
+                let (Some(j), Some(t)) = (juror_ids.get(&sc.juror_id), team_ids.get(&sc.team_id))
+                else {
                     skipped_scores += 1;
                     continue;
                 };
@@ -1227,7 +1273,8 @@ async fn run(
             }
             er.files = files.len();
             // stage / reveal state with ids mapped
-            let snapshot = json_text(s, "reveal_snapshot").and_then(|v| map_snapshot(&v, &team_ids));
+            let snapshot =
+                json_text(s, "reveal_snapshot").and_then(|v| map_snapshot(&v, &team_ids));
             let final_order: Option<Vec<i64>> = json_text(s, "final_order_json")
                 .and_then(|v| v.as_array().cloned())
                 .map(|a| {
@@ -1381,7 +1428,9 @@ pub async fn cli(pool: &PgPool, args: &[String]) -> Res<()> {
                     }
                 }
             }
-            other if !other.starts_with("--") && file.is_none() => file = Some(PathBuf::from(other)),
+            other if !other.starts_with("--") && file.is_none() => {
+                file = Some(PathBuf::from(other))
+            }
             other => return Err(format!("unknown argument {other}")),
         }
     }

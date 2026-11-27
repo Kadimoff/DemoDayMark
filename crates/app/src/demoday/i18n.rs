@@ -246,6 +246,14 @@ pub fn lookup(key: &str) -> Option<(&'static str, &'static str)> {
             "A4 səhifəyə 6 kart. Münsif QR-ı bir dəfə işləyir; çapdan əvvəl \"Daxil olmayanlara yeni QR\" edin.",
             "6 cards per A4 page. A judge QR works once; make new QR codes before printing.",
         ),
+        "dd.qr.no_jurors" => (
+            "QR gözləyən münsif yoxdur. \"Münsiflər\" bölməsində yeni QR yaradın.",
+            "No judge is waiting for a QR. Create new QR codes in \"Judges\".",
+        ),
+        "dd.qr.no_teams" => (
+            "Linki olan komanda yoxdur. \"Komandalar\" bölməsində link yaradın.",
+            "No team has a link yet. Create links in \"Teams\".",
+        ),
         // history
         "dd.h.all_jurors" => ("Bütün münsiflər", "All judges"),
         "dd.h.all_teams" => ("Bütün komandalar", "All teams"),
@@ -420,7 +428,10 @@ mod tests {
     fn copy_rules() {
         let src = include_str!("i18n.rs");
         let body = &src[..src.find("#[cfg(test)]").unwrap()];
-        for bad in ['\u{2014}', '\u{2013}', '\u{201C}', '\u{201D}', '\u{2018}', '\u{2019}', '\u{00AB}', '\u{00BB}'] {
+        for bad in [
+            '\u{2014}', '\u{2013}', '\u{201C}', '\u{201D}', '\u{2018}', '\u{2019}', '\u{00AB}',
+            '\u{00BB}',
+        ] {
             assert!(!body.contains(bad), "forbidden character {bad:?}");
         }
         assert!(!body.contains(" \u{00B7} "));
@@ -437,7 +448,11 @@ mod tests {
             include_str!("ui/mod.rs"),
         ] {
             for part in src.split('"').skip(1).step_by(2) {
-                if part.starts_with("dd.") && part.chars().all(|c| c.is_ascii_lowercase() || c == '.' || c == '_') {
+                if part.starts_with("dd.")
+                    && part
+                        .chars()
+                        .all(|c| c.is_ascii_lowercase() || c == '.' || c == '_')
+                {
                     if lookup(part).is_none() && !["dd.sound", "dd.outbox.v1"].contains(&part) {
                         missing.push(part.to_string());
                     }

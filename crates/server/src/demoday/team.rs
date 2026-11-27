@@ -23,10 +23,11 @@ pub struct LoginIn {
 
 pub async fn login(State(st): State<AppState>, Json(b): Json<LoginIn>) -> ApiResult<Response> {
     let code = repo::normalize_team_code(&b.code).ok_or_else(|| ApiErr::bad("dd.err.code"))?;
-    let row: Option<(i64, i64)> = sqlx::query_as("select id, event_id from dd_teams where code_hash = $1")
-        .bind(repo::team_code_hash(&code))
-        .fetch_optional(&st.pool)
-        .await?;
+    let row: Option<(i64, i64)> =
+        sqlx::query_as("select id, event_id from dd_teams where code_hash = $1")
+            .bind(repo::team_code_hash(&code))
+            .fetch_optional(&st.pool)
+            .await?;
     let (team, event) = row.ok_or_else(|| ApiErr::new(StatusCode::NOT_FOUND, "dd.err.code"))?;
     let ev = repo::event_by_id(&st.pool, event)
         .await?
@@ -142,7 +143,9 @@ pub async fn profile(
     });
     let site = match b.site_url.map(|s| s.trim().to_string()) {
         Some(s) if s.is_empty() => Some(String::new()),
-        Some(s) if (s.starts_with("https://") || s.starts_with("http://")) && s.len() <= 300 => Some(s),
+        Some(s) if (s.starts_with("https://") || s.starts_with("http://")) && s.len() <= 300 => {
+            Some(s)
+        }
         Some(_) => return Err(ApiErr::bad("dd.err.url")),
         None => None,
     };
@@ -200,7 +203,11 @@ pub async fn upload(
     Ok(ok(f.info(format!("/dd/api/team/file/{}", f.id))))
 }
 
-pub async fn file(State(st): State<AppState>, Path(id): Path<i64>, t: TeamS) -> ApiResult<Response> {
+pub async fn file(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    t: TeamS,
+) -> ApiResult<Response> {
     let f = repo::file(&st.pool, t.ev.id, id)
         .await?
         .filter(|f| f.team_id == t.team.id)

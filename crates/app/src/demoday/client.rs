@@ -74,7 +74,11 @@ impl Clock {
 }
 
 /// JSON request; non-2xx answers become `Fail` with the server's i18n key.
-pub async fn call<T: DeserializeOwned>(method: &str, url: &str, body: Option<String>) -> Result<T, Fail> {
+pub async fn call<T: DeserializeOwned>(
+    method: &str,
+    url: &str,
+    body: Option<String>,
+) -> Result<T, Fail> {
     #[cfg(feature = "hydrate")]
     {
         use wasm_bindgen::JsCast;
@@ -147,7 +151,9 @@ pub async fn upload(url: &str, form_id: &str) -> Result<serde_json::Value, Fail>
     {
         use wasm_bindgen::JsCast;
         use wasm_bindgen_futures::JsFuture;
-        let doc = web_sys::window().and_then(|w| w.document()).ok_or_else(Fail::net)?;
+        let doc = web_sys::window()
+            .and_then(|w| w.document())
+            .ok_or_else(Fail::net)?;
         let form: web_sys::HtmlFormElement = doc
             .get_element_by_id(form_id)
             .and_then(|e| e.dyn_into().ok())
@@ -329,7 +335,12 @@ pub fn live(query: String, on_msg: impl Fn(WsMsg) + 'static, on_open: impl Fn() 
     let connected = RwSignal::new(false);
     #[cfg(feature = "hydrate")]
     {
-        let inner = imp::start(query, connected, std::rc::Rc::new(on_msg), std::rc::Rc::new(on_open));
+        let inner = imp::start(
+            query,
+            connected,
+            std::rc::Rc::new(on_msg),
+            std::rc::Rc::new(on_open),
+        );
         let sv = StoredValue::new_local(inner);
         on_cleanup(move || {
             if let Some(i) = sv.try_get_value() {
@@ -356,6 +367,9 @@ mod imp {
     use wasm_bindgen::prelude::*;
     use wasm_bindgen::JsCast;
 
+    type Cb = Closure<dyn FnMut(JsValue)>;
+    type Listener = (String, bool, Cb);
+
     pub struct Inner {
         url: String,
         connected: RwSignal<bool>,
@@ -364,8 +378,8 @@ mod imp {
         attempt: Cell<u32>,
         on_msg: Rc<dyn Fn(WsMsg)>,
         on_open: Rc<dyn Fn()>,
-        keep: RefCell<Vec<Closure<dyn FnMut(JsValue)>>>,
-        listeners: RefCell<Vec<(String, bool, Closure<dyn FnMut(JsValue)>)>>,
+        keep: RefCell<Vec<Cb>>,
+        listeners: RefCell<Vec<Listener>>,
         ping: Cell<Option<i32>>,
     }
 
@@ -391,7 +405,8 @@ mod imp {
             for (ev, on_doc, cb) in self.listeners.borrow_mut().drain(..) {
                 if on_doc {
                     if let Some(d) = &d {
-                        let _ = d.remove_event_listener_with_callback(&ev, cb.as_ref().unchecked_ref());
+                        let _ =
+                            d.remove_event_listener_with_callback(&ev, cb.as_ref().unchecked_ref());
                     }
                 } else if let Some(w) = &w {
                     let _ = w.remove_event_listener_with_callback(&ev, cb.as_ref().unchecked_ref());
@@ -407,7 +422,12 @@ mod imp {
         }
     }
 
-    pub fn start(query: String, connected: RwSignal<bool>, on_msg: Rc<dyn Fn(WsMsg)>, on_open: Rc<dyn Fn()>) -> Rc<Inner> {
+    pub fn start(
+        query: String,
+        connected: RwSignal<bool>,
+        on_msg: Rc<dyn Fn(WsMsg)>,
+        on_open: Rc<dyn Fn()>,
+    ) -> Rc<Inner> {
         let loc = web_sys::window().map(|w| w.location());
         let host = loc.as_ref().and_then(|l| l.host().ok()).unwrap_or_default();
         let proto = loc
@@ -436,7 +456,10 @@ mod imp {
                     i.send(r#"{"t":"ping"}"#);
                 }
             });
-            if let Ok(h) = w.set_interval_with_callback_and_timeout_and_arguments_0(cb.as_ref().unchecked_ref(), 20_000) {
+            if let Ok(h) = w.set_interval_with_callback_and_timeout_and_arguments_0(
+                cb.as_ref().unchecked_ref(),
+                20_000,
+            ) {
                 inner.ping.set(Some(h));
             }
             cb.forget();
@@ -464,12 +487,35 @@ mod imp {
             };
             let vis = mk(Rc::downgrade(&inner));
             if let Some(d) = w.document() {
-                let _ = d.add_event_listener_with_callback("visibilitychange", vis.as_ref().unchecked_ref());
+                let _ = d.add_event_listener_with_callback(
+                    "visibilitychange",
+                    vis.as_ref().unchecked_ref(),
+                );
             }
             let onl = mk(Rc::downgrade(&inner));
             let _ = w.add_event_listener_with_callback("online", onl.as_ref().unchecked_ref());
-            inner.listeners.borrow_mut().push(("visibilitychange".into(), true, vis));
-            inner.listeners.borrow_mut().push(("online".into(), false, onl));
+            let i3 = Rc::downgrade(&inner);
+            let off = Closure::<dyn FnMut(JsValue)>::new(move |_| {
+                if let Some(i) = i3.upgrade() {
+                    i.connected.try_set(false);
+                    if let Some(s) = i.sock.borrow().as_ref() {
+                        let _ = s.close();
+                    }
+                }
+            });
+            let _ = w.add_event_listener_with_callback("offline", off.as_ref().unchecked_ref());
+            inner
+                .listeners
+                .borrow_mut()
+                .push(("offline".into(), false, off));
+            inner
+                .listeners
+                .borrow_mut()
+                .push(("visibilitychange".into(), true, vis));
+            inner
+                .listeners
+                .borrow_mut()
+                .push(("online".into(), false, onl));
         }
         inner
     }
@@ -501,7 +547,9 @@ mod imp {
         let i2 = Rc::downgrade(&inner);
         let onmsg = Closure::<dyn FnMut(JsValue)>::new(move |e: JsValue| {
             let Some(i) = i2.upgrade() else { return };
-            let Ok(e) = e.dyn_into::<web_sys::MessageEvent>() else { return };
+            let Ok(e) = e.dyn_into::<web_sys::MessageEvent>() else {
+                return;
+            };
             if let Some(t) = e.data().as_string() {
                 if let Ok(m) = serde_json::from_str::<WsMsg>(&t) {
                     (i.on_msg)(m);
@@ -588,7 +636,9 @@ impl Beeper {
             osc.frequency().set_value(freq);
             let t = c.current_time() + delay_ms / 1000.0;
             let _ = gain.gain().set_value_at_time(vol, t);
-            let _ = gain.gain().exponential_ramp_to_value_at_time(0.0001, t + ms / 1000.0);
+            let _ = gain
+                .gain()
+                .exponential_ramp_to_value_at_time(0.0001, t + ms / 1000.0);
             let _ = osc.connect_with_audio_node(&gain);
             let _ = gain.connect_with_audio_node(&c.destination());
             let _ = osc.start_with_when(t);
@@ -640,11 +690,16 @@ pub async fn pdf_show(canvas_id: &str, url: &str, page: i64) -> Option<i64> {
             }
             sleep(50).await;
         };
-        let f: js_sys::Function = js_sys::Reflect::get(&api, &"show".into()).ok()?.dyn_into().ok()?;
+        let f: js_sys::Function = js_sys::Reflect::get(&api, &"show".into())
+            .ok()?
+            .dyn_into()
+            .ok()?;
         let p = f
             .call3(&api, &canvas_id.into(), &url.into(), &(page as f64).into())
             .ok()?;
-        let v = JsFuture::from(p.dyn_into::<js_sys::Promise>().ok()?).await.ok()?;
+        let v = JsFuture::from(p.dyn_into::<js_sys::Promise>().ok()?)
+            .await
+            .ok()?;
         v.as_f64().map(|n| n as i64)
     }
     #[cfg(not(feature = "hydrate"))]

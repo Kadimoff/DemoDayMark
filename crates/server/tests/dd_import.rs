@@ -44,7 +44,9 @@ fn opts(data: &std::path::Path) -> Options {
     }
 }
 
-const FILES: [&str; 8] = ["v3.db", "v6.db", "v7.db", "v8.db", "v9.db", "v10.db", "v11.db", "v16.db"];
+const FILES: [&str; 8] = [
+    "v3.db", "v6.db", "v7.db", "v8.db", "v9.db", "v10.db", "v11.db", "v16.db",
+];
 
 /// The Rust port of the old migrations + scoring gives the Node app's rankings for every file.
 #[test]
@@ -72,13 +74,30 @@ async fn import_every_schema_version() {
     for f in FILES {
         let path = dir().join(f);
         // dry run first: nothing is written
-        let (before,): (i64,) = sqlx::query_as("select count(*) from programs").fetch_one(&db.pool).await.unwrap();
-        let dry = legacy::import(&db.pool, &path, &Options { dry_run: true, ..opts(&data) }).await.unwrap();
+        let (before,): (i64,) = sqlx::query_as("select count(*) from programs")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        let dry = legacy::import(
+            &db.pool,
+            &path,
+            &Options {
+                dry_run: true,
+                ..opts(&data)
+            },
+        )
+        .await
+        .unwrap();
         assert!(!dry.committed);
-        let (after,): (i64,) = sqlx::query_as("select count(*) from programs").fetch_one(&db.pool).await.unwrap();
+        let (after,): (i64,) = sqlx::query_as("select count(*) from programs")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
         assert_eq!(before, after, "{f}: dry run wrote");
 
-        let rep = legacy::import(&db.pool, &path, &opts(&data)).await.unwrap_or_else(|e| panic!("{f}: {e}"));
+        let rep = legacy::import(&db.pool, &path, &opts(&data))
+            .await
+            .unwrap_or_else(|e| panic!("{f}: {e}"));
         println!("{}", legacy::summary(&rep));
         assert!(rep.committed);
         assert_eq!(rep.source_schema, exp[f]["schema"].as_i64().unwrap());
@@ -89,11 +108,18 @@ async fn import_every_schema_version() {
         for ev in &rep.events {
             let key = format!("{}:{}", ev.source_org, ev.source_event_id);
             if ev.skipped.is_some() {
-                assert!(lines(&want[&key]).iter().all(|l| l.rank.is_none()), "{f} {key} skipped with scores");
+                assert!(
+                    lines(&want[&key]).iter().all(|l| l.rank.is_none()),
+                    "{f} {key} skipped with scores"
+                );
                 continue;
             }
             assert!(ev.ranking_equal, "{f} {key}");
-            assert_eq!(ev.ranking, lines(&want[&key]), "{f} {key}: ranking differs from the Node app");
+            assert_eq!(
+                ev.ranking,
+                lines(&want[&key]),
+                "{f} {key}: ranking differs from the Node app"
+            );
             teams += ev.teams;
             scores += ev.scores;
             hist += ev.history;
@@ -101,7 +127,11 @@ async fn import_every_schema_version() {
         }
         let c = &exp[f]["counts"];
         assert_eq!(scores as i64, c["scores"].as_i64().unwrap(), "{f}: scores");
-        assert_eq!(hist as i64, c["score_history"].as_i64().unwrap(), "{f}: history");
+        assert_eq!(
+            hist as i64,
+            c["score_history"].as_i64().unwrap(),
+            "{f}: history"
+        );
         assert!(teams as i64 <= c["teams"].as_i64().unwrap());
         total.1 += teams;
         total.2 += scores;
@@ -109,9 +139,18 @@ async fn import_every_schema_version() {
 
         // idempotent: the same file again changes nothing
         let again = legacy::import(&db.pool, &path, &opts(&data)).await.unwrap();
-        assert!(again.events.iter().all(|e| e.skipped.is_some()), "{f}: second import");
-        let (n,): (i64,) = sqlx::query_as("select count(*) from programs").fetch_one(&db.pool).await.unwrap();
-        assert_eq!(n, after + rep.events.iter().filter(|e| e.skipped.is_none()).count() as i64);
+        assert!(
+            again.events.iter().all(|e| e.skipped.is_some()),
+            "{f}: second import"
+        );
+        let (n,): (i64,) = sqlx::query_as("select count(*) from programs")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            n,
+            after + rep.events.iter().filter(|e| e.skipped.is_none()).count() as i64
+        );
     }
     println!(
         "imported {} programmes, {} teams, {} scores, {} history rows",
@@ -125,10 +164,11 @@ async fn import_every_schema_version() {
     .await
     .unwrap();
     assert_eq!((copied, missing), (5, 5));
-    let (p,): (String,) = sqlx::query_as("select path from dd_team_files where not missing limit 1")
-        .fetch_one(&db.pool)
-        .await
-        .unwrap();
+    let (p,): (String,) =
+        sqlx::query_as("select path from dd_team_files where not missing limit 1")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
     assert!(data.join(&p).is_file());
     // the same content in another file (bytes differ) is recognised and skipped
     let copy = data.join("v3-copy.db");
@@ -139,7 +179,12 @@ async fn import_every_schema_version() {
             .unwrap();
     }
     let dup = legacy::import(&db.pool, &copy, &opts(&data)).await.unwrap();
-    assert!(dup.events.iter().all(|e| e.skipped.as_deref().unwrap_or("").contains("another file")), "{dup:?}");
+    assert!(
+        dup.events
+            .iter()
+            .all(|e| e.skipped.as_deref().unwrap_or("").contains("another file")),
+        "{dup:?}"
+    );
     let _ = std::fs::remove_dir_all(&data);
     db.drop().await;
 }
@@ -151,8 +196,13 @@ async fn imported_data_works_in_the_app() {
     let data = std::env::temp_dir().join(format!("dd-import-{}", uuid::Uuid::new_v4().simple()));
     let mut o = opts(&data);
     o.org_map.insert("root".into(), "munsif".into());
-    let rep = legacy::import(&db.pool, &dir().join("v16.db"), &o).await.unwrap();
-    assert!(rep.orgs_created.contains(&"munsif".to_string()) && rep.orgs_created.contains(&"idda".to_string()));
+    let rep = legacy::import(&db.pool, &dir().join("v16.db"), &o)
+        .await
+        .unwrap();
+    assert!(
+        rep.orgs_created.contains(&"munsif".to_string())
+            && rep.orgs_created.contains(&"idda".to_string())
+    );
     let app = server::build_app(state(&db.pool));
 
     // the coordinator signs in with the old password (argon2id hash kept)
@@ -182,7 +232,9 @@ async fn imported_data_works_in_the_app() {
     let code = exp["v16.db"]["teamCode"].as_str().unwrap();
     let t = post(&app, "/dd/api/t/login", "", json!({"code": code})).await;
     assert_eq!(t.status, StatusCode::OK, "{}", t.body);
-    let ts = get(&app, "/dd/api/team/state", &t.cookie("mjt").unwrap()).await.json();
+    let ts = get(&app, "/dd/api/team/state", &t.cookie("mjt").unwrap())
+        .await
+        .json();
     assert_eq!(ts["name"], "Pycore idda");
     // the old org-1 programmes are archived/active as they were, and the root org's old root became its coordinator
     let progs: Vec<(String, String)> = sqlx::query_as(
@@ -198,14 +250,28 @@ async fn imported_data_works_in_the_app() {
             ("TechConnect Hakaton".to_string(), "active".to_string())
         ]
     );
-    assert!(rep.coordinators.iter().any(|c| c.starts_with("admin") && c.contains("old root")));
+    assert!(rep
+        .coordinators
+        .iter()
+        .any(|c| c.starts_with("admin") && c.contains("old root")));
     // history keeps old -> new of the update in the old app
     let (tok2, _) = app::ssr::svc::account::login(&db.pool, "admin", "admin-pass-123")
         .await
         .expect("old root password");
-    let h = get(&app, "/dd/api/admin/history", &format!("msid={tok2}")).await.json();
-    let upd = h.as_array().unwrap().iter().find(|r| r["kind"] == "update").expect("update row");
-    assert!(upd["values"].as_array().unwrap().iter().any(|v| v["prev"].is_number()));
+    let h = get(&app, "/dd/api/admin/history", &format!("msid={tok2}"))
+        .await
+        .json();
+    let upd = h
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["kind"] == "update")
+        .expect("update row");
+    assert!(upd["values"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|v| v["prev"].is_number()));
     // the archived Ignite programme still has its frozen reveal
     let (snap,): (Option<Value>,) = sqlx::query_as(
         "select e.reveal_snapshot from dd_events e join programs p on p.id = e.program_id where p.name = 'Ignite DemoDay'",

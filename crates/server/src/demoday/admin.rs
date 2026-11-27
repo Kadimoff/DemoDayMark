@@ -176,7 +176,10 @@ pub async fn state(
         progress: hub.progress(ev.id),
         stage: repo::stage(pool, ev).await?,
         reveal: repo::reveal_admin(pool, ev).await?,
-        juror_pick_link: ev.juror_pick_code.as_ref().map(|c| format!("{base}/jp/{c}")),
+        juror_pick_link: ev
+            .juror_pick_code
+            .as_ref()
+            .map(|c| format!("{base}/jp/{c}")),
         pptx: soffice().is_some(),
         notices: notices
             .into_iter()
@@ -250,7 +253,10 @@ pub async fn settings(
         .filter(|t| !t.is_empty())
         .take(30)
         .collect();
-    let min_j = b.min_jurors_for_rank.unwrap_or(s.min_jurors_for_rank).clamp(1, 50);
+    let min_j = b
+        .min_jurors_for_rank
+        .unwrap_or(s.min_jurors_for_rank)
+        .clamp(1, 50);
     let deadline = b.upload_deadline.unwrap_or(s.upload_deadline);
     sqlx::query(
         "update dd_events set name = $2, date = $3, pitch_sec = $4, qa_sec = $5, include_entry = $6,
@@ -327,7 +333,7 @@ pub async fn criterion_save(
             id
         }
         None => {
-            let key = format!("c{}", &random_token(4));
+            let key = format!("c{}", random_token(4));
             let (id,): (i64,) = sqlx::query_as(
                 "insert into dd_criteria (org_id, event_id, key, name, description, max_score, order_index)
                  values ($1, $2, $3, $4, $5, $6, (select coalesce(max(order_index), -1) + 1 from dd_criteria where event_id = $2))
@@ -537,13 +543,24 @@ pub async fn team_delete(
         .fetch_one(&st.pool)
         .await?;
     if n > 0 {
-        history_marker(&st.pool, &c.ev, "team.delete", &c.ctx.full_name, n, None, Some((t.id, t.name.clone()))).await?;
-    }
-    sqlx::query("update dd_events set current_team_id = null where id = $1 and current_team_id = $2")
-        .bind(c.ev.id)
-        .bind(t.id)
-        .execute(&st.pool)
+        history_marker(
+            &st.pool,
+            &c.ev,
+            "team.delete",
+            &c.ctx.full_name,
+            n,
+            None,
+            Some((t.id, t.name.clone())),
+        )
         .await?;
+    }
+    sqlx::query(
+        "update dd_events set current_team_id = null where id = $1 and current_team_id = $2",
+    )
+    .bind(c.ev.id)
+    .bind(t.id)
+    .execute(&st.pool)
+    .await?;
     sqlx::query("delete from dd_teams where id = $1 and event_id = $2")
         .bind(t.id)
         .bind(c.ev.id)
@@ -572,13 +589,15 @@ pub async fn team_move(
 pub async fn issue_team_code(pool: &PgPool, ev: &EventRow, team: i64) -> ApiResult<String> {
     for _ in 0..5 {
         let code = repo::new_team_code();
-        let r = sqlx::query("update dd_teams set code = $3, code_hash = $4 where id = $1 and event_id = $2")
-            .bind(team)
-            .bind(ev.id)
-            .bind(&code)
-            .bind(repo::team_code_hash(&code))
-            .execute(pool)
-            .await;
+        let r = sqlx::query(
+            "update dd_teams set code = $3, code_hash = $4 where id = $1 and event_id = $2",
+        )
+        .bind(team)
+        .bind(ev.id)
+        .bind(&code)
+        .bind(repo::team_code_hash(&code))
+        .execute(pool)
+        .await;
         match r {
             Ok(r) if r.rows_affected() == 0 => return Err(ApiErr::not_found()),
             Ok(_) => return Ok(code),
@@ -586,7 +605,10 @@ pub async fn issue_team_code(pool: &PgPool, ev: &EventRow, team: i64) -> ApiResu
             Err(e) => return Err(e.into()),
         }
     }
-    Err(ApiErr::new(StatusCode::INTERNAL_SERVER_ERROR, "err.internal"))
+    Err(ApiErr::new(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "err.internal",
+    ))
 }
 
 pub async fn team_code(
@@ -598,7 +620,9 @@ pub async fn team_code(
     c.writable()?;
     let code = issue_team_code(&st.pool, &c.ev, b.id).await?;
     let link = format!("{}/t/{}", base_url(&headers), repo::pretty_code(&code));
-    Ok(ok(json!({"code": repo::pretty_code(&code), "link": link, "qr_svg": qr::svg(&link)})))
+    Ok(ok(
+        json!({"code": repo::pretty_code(&code), "link": link, "qr_svg": qr::svg(&link)}),
+    ))
 }
 
 /// Adds the programme's teams (F1) that are not in the DemoDay yet; they stay linked for the ranking.
@@ -645,7 +669,11 @@ pub async fn team_upload(
     Ok(ok(f.info(format!("/dd/api/admin/file/{}", f.id))))
 }
 
-pub async fn file(State(st): State<AppState>, Path(id): Path<i64>, c: Coord) -> ApiResult<Response> {
+pub async fn file(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    c: Coord,
+) -> ApiResult<Response> {
     let f = repo::file(&st.pool, c.ev.id, id)
         .await?
         .ok_or_else(ApiErr::not_found)?;
@@ -739,7 +767,15 @@ pub async fn juror_add(
     .bind(now_ms())
     .fetch_one(&st.pool)
     .await?;
-    let inv = new_invite(&st.pool, &c.ev, id, &name, ttl_ms(b.ttl_h), &base_url(&headers)).await?;
+    let inv = new_invite(
+        &st.pool,
+        &c.ev,
+        id,
+        &name,
+        ttl_ms(b.ttl_h),
+        &base_url(&headers),
+    )
+    .await?;
     hub.send(c.ev.id, Aud::Admin, &WsMsg::Config);
     Ok(ok(inv))
 }
@@ -765,7 +801,15 @@ pub async fn juror_invite(
             .fetch_optional(&st.pool)
             .await?;
     let (name,) = row.ok_or_else(ApiErr::not_found)?;
-    let inv = new_invite(&st.pool, &c.ev, b.id, &name, ttl_ms(b.ttl_h), &base_url(&headers)).await?;
+    let inv = new_invite(
+        &st.pool,
+        &c.ev,
+        b.id,
+        &name,
+        ttl_ms(b.ttl_h),
+        &base_url(&headers),
+    )
+    .await?;
     Ok(ok(inv))
 }
 
@@ -831,7 +875,16 @@ pub async fn juror_delete(
         .fetch_one(&st.pool)
         .await?;
     if n > 0 {
-        history_marker(&st.pool, &c.ev, "juror.delete", &c.ctx.full_name, n, Some((b.id, name)), None).await?;
+        history_marker(
+            &st.pool,
+            &c.ev,
+            "juror.delete",
+            &c.ctx.full_name,
+            n,
+            Some((b.id, name)),
+            None,
+        )
+        .await?;
     }
     sqlx::query("delete from dd_jurors where id = $1 and event_id = $2")
         .bind(b.id)
@@ -884,10 +937,12 @@ pub async fn juror_pick(
 ) -> ApiResult<Response> {
     c.writable()?;
     if !b.on {
-        sqlx::query("update dd_events set juror_pick_code = null, juror_pick_hash = null where id = $1")
-            .bind(c.ev.id)
-            .execute(&st.pool)
-            .await?;
+        sqlx::query(
+            "update dd_events set juror_pick_code = null, juror_pick_hash = null where id = $1",
+        )
+        .bind(c.ev.id)
+        .execute(&st.pool)
+        .await?;
         hub.send(c.ev.id, Aud::Admin, &WsMsg::Config);
         return Ok(ok(json!({"link": null})));
     }
@@ -910,7 +965,9 @@ pub struct StageTeamIn {
 
 async fn set_stage_team(pool: &PgPool, ev: &EventRow, team: Option<i64>) -> ApiResult<()> {
     if let Some(t) = team {
-        let tr = repo::team(pool, ev.id, t).await?.ok_or_else(ApiErr::not_found)?;
+        let tr = repo::team(pool, ev.id, t)
+            .await?
+            .ok_or_else(ApiErr::not_found)?;
         if !tr.active {
             return Err(ApiErr::bad("dd.err.inactive"));
         }
@@ -974,7 +1031,9 @@ pub async fn stage_step(
     if teams.is_empty() {
         return Err(ApiErr::bad("dd.err.no_teams"));
     }
-    let cur = c.ev.current_team_id.and_then(|id| teams.iter().position(|x| *x == id));
+    let cur =
+        c.ev.current_team_id
+            .and_then(|id| teams.iter().position(|x| *x == id));
     let next = match cur {
         None => {
             if b.dir >= 0 {
@@ -1006,7 +1065,12 @@ pub struct SlideIn {
 }
 
 /// Moves the slide of the team presentation on stage (clamped to its pages when known).
-pub async fn move_slide(pool: &PgPool, ev: &EventRow, delta: Option<i64>, set: Option<i64>) -> ApiResult<i64> {
+pub async fn move_slide(
+    pool: &PgPool,
+    ev: &EventRow,
+    delta: Option<i64>,
+    set: Option<i64>,
+) -> ApiResult<i64> {
     let pages = match ev.current_team_id {
         Some(t) => repo::active_presentation(pool, t)
             .await?
@@ -1141,7 +1205,9 @@ pub async fn nudge(
     c: Coord,
 ) -> ApiResult<Response> {
     c.writable()?;
-    let team = c.ev.current_team_id.ok_or_else(|| ApiErr::bad("dd.err.no_stage"))?;
+    let team =
+        c.ev.current_team_id
+            .ok_or_else(|| ApiErr::bad("dd.err.no_stage"))?;
     let r = repo::results(&st.pool, &c.ev).await?;
     let jur = repo::jurors(&st.pool, c.ev.id).await?;
     let m = r.matrix.get(&team);
@@ -1316,33 +1382,36 @@ pub async fn history_rows(pool: &PgPool, event: i64, q: &HistoryQ) -> ApiResult<
             } else {
                 None
             };
-            let values = r
-                .7
-                .as_array()
-                .map(|a| {
-                    a.iter()
-                        .map(|x| {
-                            let key = x.get("key").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                            let v = x.get("v").and_then(|v| v.as_f64()).unwrap_or(f64::NAN);
-                            let p = prev
-                                .as_ref()
-                                .and_then(|p| p.iter().find(|(k, _)| *k == key).map(|x| x.1))
-                                .filter(|p| *p != v);
-                            HistoryValue {
-                                name: x
-                                    .get("name")
+            let values =
+                r.7.as_array()
+                    .map(|a| {
+                        a.iter()
+                            .map(|x| {
+                                let key = x
+                                    .get("key")
                                     .and_then(|v| v.as_str())
-                                    .unwrap_or(&key)
-                                    .to_string(),
-                                max: x.get("max").and_then(|v| v.as_f64()),
-                                key,
-                                v,
-                                prev: p,
-                            }
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
+                                    .unwrap_or("")
+                                    .to_string();
+                                let v = x.get("v").and_then(|v| v.as_f64()).unwrap_or(f64::NAN);
+                                let p = prev
+                                    .as_ref()
+                                    .and_then(|p| p.iter().find(|(k, _)| *k == key).map(|x| x.1))
+                                    .filter(|p| *p != v);
+                                HistoryValue {
+                                    name: x
+                                        .get("name")
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or(&key)
+                                        .to_string(),
+                                    max: x.get("max").and_then(|v| v.as_f64()),
+                                    key,
+                                    v,
+                                    prev: p,
+                                }
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
             HistoryRow {
                 id: r.0,
                 kind: r.1,
@@ -1372,7 +1441,11 @@ pub async fn history(
 }
 
 /// Printable QR sheet: every active team gets a sign-in code (created when missing).
-pub async fn qr_sheet(State(st): State<AppState>, headers: HeaderMap, c: Coord) -> ApiResult<Response> {
+pub async fn qr_sheet(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    c: Coord,
+) -> ApiResult<Response> {
     let base = base_url(&headers);
     let mut cards = Vec::new();
     for t in repo::teams(&st.pool, c.ev.id).await? {

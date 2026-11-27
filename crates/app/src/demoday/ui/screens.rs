@@ -112,7 +112,11 @@ fn keys(s: Screen, beeper: Beeper) -> (RwSignal<bool>, RwSignal<bool>) {
                     beeper.unlock();
                     if s.can_control.get_untracked() {
                         e.prevent_default();
-                        let delta = if k == "ArrowRight" || k == "PageDown" { 1 } else { -1 };
+                        let delta = if k == "ArrowRight" || k == "PageDown" {
+                            1
+                        } else {
+                            -1
+                        };
                         let slug = s.slug.get_untracked();
                         leptos::task::spawn_local(async move {
                             let _ = client::post::<serde_json::Value>(
@@ -133,7 +137,10 @@ fn keys(s: Screen, beeper: Beeper) -> (RwSignal<bool>, RwSignal<bool>) {
             if let Some(t) = hide.get_value() {
                 t.clear();
             }
-            let t = set_timeout_with_handle(move || icons.set(false), std::time::Duration::from_millis(2500));
+            let t = set_timeout_with_handle(
+                move || icons.set(false),
+                std::time::Duration::from_millis(2500),
+            );
             hide.set_value(t.ok());
         });
         on_cleanup(move || h2.remove());
@@ -200,6 +207,7 @@ fn Icons(sound: RwSignal<bool>, icons: RwSignal<bool>, beeper: Beeper) -> impl I
             </button>
         </div>
     }
+    .into_any()
 }
 
 #[component]
@@ -216,7 +224,11 @@ fn Missing(s: Screen) -> impl IntoView {
 #[component]
 fn BigTimer(s: Screen) -> impl IntoView {
     let l = lang();
-    let v = Memo::new(move |_| s.stage.get().map(|st| view_of(&st.timer, s.clock.now.get())));
+    let v = Memo::new(move |_| {
+        s.stage
+            .get()
+            .map(|st| view_of(&st.timer, s.clock.now.get()))
+    });
     let frac = Signal::derive(move || {
         v.get()
             .map(|v| {
@@ -230,7 +242,13 @@ fn BigTimer(s: Screen) -> impl IntoView {
     });
     let cls = Signal::derive(move || {
         v.get()
-            .map(|v| format!("{} {}", urgency(&v), if v.kind == Phase::Qa { "is-qa" } else { "" }))
+            .map(|v| {
+                format!(
+                    "{} {}",
+                    urgency(&v),
+                    if v.kind == Phase::Qa { "is-qa" } else { "" }
+                )
+            })
             .unwrap_or_default()
     });
     view! {
@@ -262,6 +280,7 @@ fn BigTimer(s: Screen) -> impl IntoView {
             </div>
         </div>
     }
+    .into_any()
 }
 
 /// Last five seconds: the timer takes over the screen; then a short phase flash.
@@ -276,7 +295,8 @@ fn Takeover(s: Screen) -> impl IntoView {
         let v = view_of(&st.timer, s.clock.now.get());
         let pitch = st.timer.pitch_sec as f64;
         let end = (st.timer.pitch_sec + st.timer.qa_sec) as f64;
-        if v.running && matches!(v.kind, Phase::Pitch | Phase::Qa) && (1..=5).contains(&v.remaining) {
+        if v.running && matches!(v.kind, Phase::Pitch | Phase::Qa) && (1..=5).contains(&v.remaining)
+        {
             Some((v.remaining.to_string(), "is-count", ""))
         } else if v.kind == Phase::Qa && v.position - pitch < 2.0 && st.timer.running {
             Some((String::new(), "is-flash", "dd.phase.qa"))
@@ -307,31 +327,52 @@ fn Takeover(s: Screen) -> impl IntoView {
 #[component]
 fn Bubble(s: Screen) -> impl IntoView {
     let l = lang();
-    let v = Memo::new(move |_| s.stage.get().map(|st| view_of(&st.timer, s.clock.now.get())));
+    let v = Memo::new(move |_| {
+        s.stage
+            .get()
+            .map(|st| view_of(&st.timer, s.clock.now.get()))
+    });
     let frac = Signal::derive(move || {
         v.get()
-            .map(|v| if v.phase_total > 0 { v.remaining_exact / v.phase_total as f64 } else { 0.0 })
+            .map(|v| {
+                if v.phase_total > 0 {
+                    v.remaining_exact / v.phase_total as f64
+                } else {
+                    0.0
+                }
+            })
             .unwrap_or(1.0)
     });
     let cls = Signal::derive(move || {
         v.get()
-            .map(|v| format!("{} {}", urgency(&v), if v.kind == Phase::Qa { "is-qa" } else { "" }))
+            .map(|v| {
+                format!(
+                    "{} {}",
+                    urgency(&v),
+                    if v.kind == Phase::Qa { "is-qa" } else { "" }
+                )
+            })
             .unwrap_or_default()
     });
-    let label = Signal::derive(move || v.get().map(|v| clock_text(v.remaining)).unwrap_or_default());
+    let label =
+        Signal::derive(move || v.get().map(|v| clock_text(v.remaining)).unwrap_or_default());
     view! {
         <div class="dd-bubble" hidden=move || v.get().map(|v| v.kind == Phase::Idle).unwrap_or(true)>
             <Ring frac=frac class=cls label=label />
             <span class="dd-bubble__phase">{move || v.get().map(|v| tr(l, phase_key(v.kind))).unwrap_or("")}</span>
         </div>
     }
+    .into_any()
 }
 
 fn pres_of(st: &StagePayload) -> Option<(String, i64)> {
     if st.show.mode == "timer" {
         return None;
     }
-    st.show.pres.as_ref().map(|p| (p.url.clone(), st.show.slide))
+    st.show
+        .pres
+        .as_ref()
+        .map(|p| (p.url.clone(), st.show.slide))
 }
 
 /// Draws the current slide (and, for the speaker, the next one) whenever it changes.
@@ -356,6 +397,7 @@ fn ScreenHead(title: &'static str) -> impl IntoView {
         <Title text=format!("{} | munsif.im", tr(l, title)) />
         <Stylesheet id="dd-css" href=format!("/style/demoday.css?v={}", crate::ASSET_VERSION) />
     }
+    .into_any()
 }
 
 #[component]
@@ -384,6 +426,7 @@ pub fn StageView() -> impl IntoView {
             <span class="dd-offline" hidden=move || s.connected.get()>{tr(lang(), "dd.conn.retry")}</span>
         </div>
     }
+    .into_any()
 }
 
 #[component]
@@ -402,6 +445,7 @@ pub fn TimerScreen() -> impl IntoView {
             <span class="dd-offline" hidden=move || s.connected.get()>{tr(lang(), "dd.conn.retry")}</span>
         </div>
     }
+    .into_any()
 }
 
 #[component]
@@ -412,7 +456,11 @@ pub fn SpeakerView() -> impl IntoView {
     let (_sound, icons) = keys(s, beeper);
     slides(s, "dd-sp-cur", 0);
     slides(s, "dd-sp-next", 1);
-    let v = Memo::new(move |_| s.stage.get().map(|st| view_of(&st.timer, s.clock.now.get())));
+    let v = Memo::new(move |_| {
+        s.stage
+            .get()
+            .map(|st| view_of(&st.timer, s.clock.now.get()))
+    });
     view! {
         <ScreenHead title="dd.screen.speaker" />
         <Script type_="module" src="/dd/pdfview.js" />
@@ -433,6 +481,7 @@ pub fn SpeakerView() -> impl IntoView {
             <Icons sound=RwSignal::new(false) icons beeper />
         </div>
     }
+    .into_any()
 }
 
 #[component]
@@ -490,4 +539,5 @@ pub fn RevealView() -> impl IntoView {
             <Icons sound=RwSignal::new(false) icons beeper />
         </div>
     }
+    .into_any()
 }

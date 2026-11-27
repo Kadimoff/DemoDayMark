@@ -19,6 +19,7 @@ fn DdHead(title: &'static str) -> impl IntoView {
         <Title text=format!("{} | munsif.im", tr(l, title)) />
         <Stylesheet id="dd-css" href=format!("/style/demoday.css?v={}", crate::ASSET_VERSION) />
     }
+    .into_any()
 }
 
 /// One-time QR invite or the shared juror QR: the juror types a name and is in.
@@ -87,6 +88,7 @@ fn Join(shared: bool) -> impl IntoView {
             <ErrLine err />
         </main>
     }
+    .into_any()
 }
 
 #[component]
@@ -144,11 +146,18 @@ impl J {
         self.st
             .with_untracked(|s| {
                 s.as_ref().and_then(|s| {
-                    s.my_scores.iter().find(|m| m.team_id == team).map(|m| Draft {
-                        values: m.values.iter().map(|(k, v)| (k.clone(), *v as i64)).collect(),
-                        note: m.note.clone(),
-                        tags: m.tags.clone(),
-                    })
+                    s.my_scores
+                        .iter()
+                        .find(|m| m.team_id == team)
+                        .map(|m| Draft {
+                            values: m
+                                .values
+                                .iter()
+                                .map(|(k, v)| (k.clone(), *v as i64))
+                                .collect(),
+                            note: m.note.clone(),
+                            tags: m.tags.clone(),
+                        })
                 })
             })
             .unwrap_or_default()
@@ -182,8 +191,7 @@ pub fn JurorView() -> impl IntoView {
         }
         flushing.set_value(true);
         leptos::task::spawn_local(async move {
-            loop {
-                let Some(op) = j.outbox.with_untracked(|o| o.first().cloned()) else { break };
+            while let Some(op) = j.outbox.with_untracked(|o| o.first().cloned()) {
                 let body = serde_json::json!({
                     "team_id": op.team_id, "values": op.values, "note": op.note, "tags": op.tags,
                     "op_id": op.op_id, "client_at": op.client_at,
@@ -230,9 +238,15 @@ pub fn JurorView() -> impl IntoView {
                         });
                     }
                 }
-                client::storage_set(OUTBOX, &serde_json::to_string(&j.outbox.get_untracked()).unwrap_or_default());
+                client::storage_set(
+                    OUTBOX,
+                    &serde_json::to_string(&j.outbox.get_untracked()).unwrap_or_default(),
+                );
             }
-            client::storage_set(OUTBOX, &serde_json::to_string(&j.outbox.get_untracked()).unwrap_or_default());
+            client::storage_set(
+                OUTBOX,
+                &serde_json::to_string(&j.outbox.get_untracked()).unwrap_or_default(),
+            );
             flushing.set_value(false);
         });
     };
@@ -243,7 +257,12 @@ pub fn JurorView() -> impl IntoView {
                 Ok(s) => {
                     j.clock.sync(s.stage.server_now);
                     if j.sel.get_untracked().is_none() {
-                        let first = s.stage.team.as_ref().map(|t| t.id).or(s.teams.first().map(|t| t.id));
+                        let first = s
+                            .stage
+                            .team
+                            .as_ref()
+                            .map(|t| t.id)
+                            .or(s.teams.first().map(|t| t.id));
                         j.sel.try_set(first);
                     }
                     j.st.try_set(Some(s));
@@ -265,7 +284,9 @@ pub fn JurorView() -> impl IntoView {
         let lv = client::live(
             "as=juror".into(),
             move |m| match m {
-                WsMsg::Hello { server_now, stage, .. } => {
+                WsMsg::Hello {
+                    server_now, stage, ..
+                } => {
                     j.clock.sync(server_now);
                     j.st.try_update(|s| {
                         if let Some(s) = s {
@@ -276,7 +297,9 @@ pub fn JurorView() -> impl IntoView {
                 WsMsg::Stage { stage } => {
                     j.clock.sync(stage.server_now);
                     let new_team = stage.team.as_ref().map(|t| t.id);
-                    let old_team = j.st.with_untracked(|s| s.as_ref().and_then(|s| s.stage.team.as_ref().map(|t| t.id)));
+                    let old_team = j.st.with_untracked(|s| {
+                        s.as_ref().and_then(|s| s.stage.team.as_ref().map(|t| t.id))
+                    });
                     j.st.try_update(|s| {
                         if let Some(s) = s {
                             s.stage = stage;
@@ -285,7 +308,9 @@ pub fn JurorView() -> impl IntoView {
                     // follow the stage unless the juror is in the middle of another team's draft
                     if new_team.is_some() && new_team != old_team {
                         let cur = j.sel.get_untracked();
-                        let busy = cur.map(|c| j.drafts.with_untracked(|d| d.contains_key(&c))).unwrap_or(false);
+                        let busy = cur
+                            .map(|c| j.drafts.with_untracked(|d| d.contains_key(&c)))
+                            .unwrap_or(false);
                         if !busy {
                             j.sel.try_set(new_team);
                         }
@@ -329,7 +354,10 @@ pub fn JurorView() -> impl IntoView {
 
     let send_progress = move |team: i64, filled: i64| {
         if let Some(lv) = live_sv.get_value() {
-            lv.send(&WsIn::Progress { team_id: team, filled });
+            lv.send(&WsIn::Progress {
+                team_id: team,
+                filled,
+            });
         }
     };
 
@@ -350,6 +378,17 @@ pub fn JurorView() -> impl IntoView {
                     <Conn connected />
                 </header>
                 <StageStrip j />
+                {move || {
+                    let n = j.outbox.with(|o| o.len());
+                    (n > 0).then(|| {
+                        let text = if offline.get() {
+                            format!("{} ({n})", tr(l, "dd.j.queued"))
+                        } else {
+                            tr(l, "dd.j.sending").to_string()
+                        };
+                        view! { <p class="dd-banner dd-banner--queue" role="status">{text}</p> }
+                    })
+                }}
                 {move || j.st.with(|s| s.as_ref().map(|s| s.locked).unwrap_or(false)).then(|| view! {
                     <p class="dd-banner dd-banner--lock" role="status">{tr(l, "dd.j.locked")}</p>
                 })}
@@ -358,18 +397,6 @@ pub fn JurorView() -> impl IntoView {
                 })}
                 <TeamChips j />
                 <ScoreForm j flush send_progress />
-                <p class="dd-jfoot dd-muted" role="status">
-                    {move || {
-                        let n = j.outbox.with(|o| o.len());
-                        if n > 0 && offline.get() {
-                            format!("{} ({n})", tr(l, "dd.j.queued"))
-                        } else if n > 0 {
-                            tr(l, "dd.j.sending").to_string()
-                        } else {
-                            String::new()
-                        }
-                    }}
-                </p>
                 <form class="dd-jlogout" on:submit=move |e: leptos::ev::SubmitEvent| {
                     e.prevent_default();
                     leptos::task::spawn_local(async move {
@@ -382,12 +409,18 @@ pub fn JurorView() -> impl IntoView {
             </Show>
         </main>
     }
+    .into_any()
 }
 
 #[component]
 fn StageStrip(j: J) -> impl IntoView {
     let l = lang();
-    let v = Memo::new(move |_| j.st.with(|s| s.as_ref().map(|s| view_of(&s.stage.timer, j.clock.now.get()))));
+    let v = Memo::new(move |_| {
+        j.st.with(|s| {
+            s.as_ref()
+                .map(|s| view_of(&s.stage.timer, j.clock.now.get()))
+        })
+    });
     move || {
         let team = j.st.with(|s| s.as_ref().and_then(|s| s.stage.team.clone()));
         team.map(|t| {
@@ -408,7 +441,9 @@ fn StageStrip(j: J) -> impl IntoView {
 #[component]
 fn TeamChips(j: J) -> impl IntoView {
     let l = lang();
-    let teams = Memo::new(move |_| j.st.with(|s| s.as_ref().map(|s| s.teams.clone()).unwrap_or_default()));
+    let teams = Memo::new(move |_| {
+        j.st.with(|s| s.as_ref().map(|s| s.teams.clone()).unwrap_or_default())
+    });
     view! {
         <nav class="dd-chips" aria-label=tr(l, "dd.j.teams")>
             <For each=move || teams.get() key=|t| t.id let:t>
@@ -436,6 +471,7 @@ fn TeamChips(j: J) -> impl IntoView {
             </For>
         </nav>
     }
+    .into_any()
 }
 
 #[component]
@@ -445,10 +481,15 @@ where
     P: Fn(i64, i64) + Copy + Send + Sync + 'static,
 {
     let l = lang();
-    let crit = Memo::new(move |_| j.st.with(|s| s.as_ref().map(|s| s.criteria.clone()).unwrap_or_default()));
+    let crit = Memo::new(move |_| {
+        j.st.with(|s| s.as_ref().map(|s| s.criteria.clone()).unwrap_or_default())
+    });
     let team = Memo::new(move |_| {
         let id = j.sel.get()?;
-        j.st.with(|s| s.as_ref().and_then(|s| s.teams.iter().find(|t| t.id == id).cloned()))
+        j.st.with(|s| {
+            s.as_ref()
+                .and_then(|s| s.teams.iter().find(|t| t.id == id).cloned())
+        })
     });
     let cur = Memo::new(move |_| {
         let id = j.sel.get()?;
@@ -457,7 +498,9 @@ where
         Some(j.draft(id))
     });
     let set_draft = move |f: &dyn Fn(&mut Draft)| {
-        let Some(id) = j.sel.get_untracked() else { return };
+        let Some(id) = j.sel.get_untracked() else {
+            return;
+        };
         let mut d = j.draft(id);
         f(&mut d);
         let filled = d.values.len() as i64;
@@ -476,15 +519,25 @@ where
     };
     let sent = move || {
         let id = j.sel.get();
-        j.st.with(|s| s.as_ref().map(|s| s.my_scores.iter().any(|m| Some(m.team_id) == id)).unwrap_or(false))
+        j.st.with(|s| {
+            s.as_ref()
+                .map(|s| s.my_scores.iter().any(|m| Some(m.team_id) == id))
+                .unwrap_or(false)
+        })
     };
     let submit = move |_| {
-        let Some(id) = j.sel.get_untracked() else { return };
+        let Some(id) = j.sel.get_untracked() else {
+            return;
+        };
         let d = j.draft(id);
         let op = OutOp {
             op_id: client::op_id(),
             team_id: id,
-            values: d.values.iter().map(|(k, v)| (k.clone(), *v as f64)).collect(),
+            values: d
+                .values
+                .iter()
+                .map(|(k, v)| (k.clone(), *v as f64))
+                .collect(),
             note: d.note.clone(),
             tags: d.tags.clone(),
             client_at: client::client_now() as i64,
@@ -493,7 +546,10 @@ where
             o.retain(|x| x.team_id != id);
             o.push(op);
         });
-        client::storage_set(OUTBOX, &serde_json::to_string(&j.outbox.get_untracked()).unwrap_or_default());
+        client::storage_set(
+            OUTBOX,
+            &serde_json::to_string(&j.outbox.get_untracked()).unwrap_or_default(),
+        );
         flush();
     };
     move || {
@@ -506,7 +562,9 @@ where
                     (
                         s.include_entry,
                         s.entry_max,
-                        s.materials.as_ref().and_then(|m| m.iter().find(|x| x.team_id == t.id).cloned()),
+                        s.materials
+                            .as_ref()
+                            .and_then(|m| m.iter().find(|x| x.team_id == t.id).cloned()),
                         s.feedback_tags.clone(),
                     )
                 })

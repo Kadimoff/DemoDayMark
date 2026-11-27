@@ -1,6 +1,8 @@
 //! Server-only code: state, auth context, errors, data services.
 
 pub mod auth;
+// F2 DemoDay (branch f2-demoday)
+pub mod dd_rank;
 // row tuples from `query_as` are intentionally inline
 #[allow(clippy::type_complexity)]
 pub mod svc;

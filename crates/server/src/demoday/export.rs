@@ -32,7 +32,13 @@ fn attachment(bytes: Vec<u8>, mime: &'static str, name: &str, ext: &str) -> Resp
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
     let ascii: String = name
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     let disp = format!("attachment; filename=\"{ascii}.{ext}\"");
     if let Ok(v) = HeaderValue::from_str(&disp) {
@@ -83,11 +89,7 @@ fn build_results(ev: &EventRow, d: &Data) -> Result<Vec<u8>, XlsxError> {
         let ws = wb.add_worksheet();
         ws.set_name("Nəticələr")?;
         ws.write_string_with_format(0, 0, &ev.name, &bold)?;
-        let mut head = vec![
-            "Yer".to_string(),
-            "Komanda".into(),
-            "Layihə".into(),
-        ];
+        let mut head = vec!["Yer".to_string(), "Komanda".into(), "Layihə".into()];
         if d.results.include_entry {
             head.push(format!("Giriş balı ({})", d.results.entry_max));
         }
@@ -114,7 +116,10 @@ fn build_results(ev: &EventRow, d: &Data) -> Result<Vec<u8>, XlsxError> {
             col += 1;
             ws.write_string(row, col, &t.project)?;
             col += 1;
-            let opt = |ws: &mut rust_xlsxwriter::Worksheet, col: u16, v: Option<f64>| -> Result<(), XlsxError> {
+            let opt = |ws: &mut rust_xlsxwriter::Worksheet,
+                       col: u16,
+                       v: Option<f64>|
+             -> Result<(), XlsxError> {
                 match v {
                     Some(x) => ws.write_number_with_format(row, col, x, &num).map(|_| ()),
                     None => ws.write_string(row, col, "-").map(|_| ()),
@@ -152,7 +157,14 @@ fn build_results(ev: &EventRow, d: &Data) -> Result<Vec<u8>, XlsxError> {
         for (r, t) in d.results.ranking.iter().enumerate() {
             ws.write_string(1 + r as u32, 0, &t.name)?;
             for (i, j) in d.jurors.iter().enumerate() {
-                match d.results.matrix.get(&t.team_id).and_then(|m| m.get(&j.id)).copied().flatten() {
+                match d
+                    .results
+                    .matrix
+                    .get(&t.team_id)
+                    .and_then(|m| m.get(&j.id))
+                    .copied()
+                    .flatten()
+                {
                     Some(v) => ws.write_number(1 + r as u32, 1 + i as u16, v)?,
                     None => ws.write_string(1 + r as u32, 1 + i as u16, "-")?,
                 };
@@ -167,14 +179,29 @@ fn build_results(ev: &EventRow, d: &Data) -> Result<Vec<u8>, XlsxError> {
         for c in &d.criteria {
             head.push(format!("{} ({})", c.name, c.max_score));
         }
-        head.extend(["Cəm".into(), "Qeyd".into(), "Rəy etiketləri".into(), "Vaxt (UTC)".into()]);
+        head.extend([
+            "Cəm".into(),
+            "Qeyd".into(),
+            "Rəy etiketləri".into(),
+            "Vaxt (UTC)".into(),
+        ]);
         for (i, h) in head.iter().enumerate() {
             ws.write_string_with_format(0, i as u16, h, &bold)?;
         }
         for (r, s) in d.scores.iter().enumerate() {
             let row = 1 + r as u32;
-            let jn = d.jurors.iter().find(|j| j.id == s.juror_id).map(|j| j.display_name.as_str()).unwrap_or("");
-            let tn = d.teams.iter().find(|t| t.id == s.team_id).map(|t| t.name.as_str()).unwrap_or("");
+            let jn = d
+                .jurors
+                .iter()
+                .find(|j| j.id == s.juror_id)
+                .map(|j| j.display_name.as_str())
+                .unwrap_or("");
+            let tn = d
+                .teams
+                .iter()
+                .find(|t| t.id == s.team_id)
+                .map(|t| t.name.as_str())
+                .unwrap_or("");
             ws.write_string(row, 0, jn)?;
             ws.write_string(row, 1, tn)?;
             let mut col = 2u16;
@@ -218,7 +245,18 @@ pub async fn history_xlsx(State(st): State<AppState>, c: Coord) -> ApiResult<Res
         let bold = Format::new().set_bold();
         let ws = wb.add_worksheet();
         ws.set_name("Tarixçə")?;
-        let head = ["Vaxt (UTC)", "Münsif", "Komanda", "Növ", "Meyar", "Köhnə", "Yeni", "Cəm", "Qeyd", "Kim"];
+        let head = [
+            "Vaxt (UTC)",
+            "Münsif",
+            "Komanda",
+            "Növ",
+            "Meyar",
+            "Köhnə",
+            "Yeni",
+            "Cəm",
+            "Qeyd",
+            "Kim",
+        ];
         for (i, h) in head.iter().enumerate() {
             ws.write_string_with_format(0, i as u16, *h, &bold)?;
         }
@@ -310,8 +348,16 @@ pub async fn results_html(State(st): State<AppState>, c: Coord) -> ApiResult<Res
     for t in &r.ranking {
         matrix.push_str(&format!("<tr><td>{}</td>", esc(&t.name)));
         for j in &d.jurors {
-            let v = r.matrix.get(&t.team_id).and_then(|m| m.get(&j.id)).copied().flatten();
-            matrix.push_str(&format!("<td>{}</td>", v.map(|x| format!("{x:.0}")).unwrap_or_else(|| "-".into())));
+            let v = r
+                .matrix
+                .get(&t.team_id)
+                .and_then(|m| m.get(&j.id))
+                .copied()
+                .flatten();
+            matrix.push_str(&format!(
+                "<td>{}</td>",
+                v.map(|x| format!("{x:.0}")).unwrap_or_else(|| "-".into())
+            ));
         }
         matrix.push_str("</tr>");
     }
@@ -319,7 +365,12 @@ pub async fn results_html(State(st): State<AppState>, c: Coord) -> ApiResult<Res
         .jurors
         .iter()
         .filter(|j| j.active)
-        .map(|j| format!("<div class=\"sig\"><span>{}</span></div>", esc(&j.display_name)))
+        .map(|j| {
+            format!(
+                "<div class=\"sig\"><span>{}</span></div>",
+                esc(&j.display_name)
+            )
+        })
         .collect();
     let crit: String = d
         .criteria
@@ -328,19 +379,19 @@ pub async fn results_html(State(st): State<AppState>, c: Coord) -> ApiResult<Res
         .collect();
     let html = format!(
         r#"<!DOCTYPE html><html lang="az"><head><meta charset="utf-8"><title>{name}</title>
-<link rel="stylesheet" href="/style/tokens.css"><style>
+<link rel="icon" href="/brand/munsif-favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style/tokens.css"><style>
 @page {{ size: A4; margin: 14mm; }}
 body {{ font-family: var(--font-ui); color: #1a1a1f; background: #fff; margin: 0 auto; max-width: 182mm; font-size: 12px; }}
 h1 {{ font-size: 20px; margin: 0 0 4px; font-weight: 500; }} .meta {{ color: #55545c; margin: 0 0 14px; }}
 table {{ width: 100%; border-collapse: collapse; margin: 8px 0 18px; }} th, td {{ border-bottom: 1px solid #ddd; padding: 5px 6px; text-align: left; vertical-align: top; }}
-th {{ font-weight: 600; font-size: 11px; color: #55545c; }} td:not(:nth-child(2)) {{ font-family: var(--font-mono); }}
+th {{ font-weight: 600; font-size: 11px; color: #55545c; }} td:not(:nth-child(-n+2)) {{ font-family: var(--font-mono); }} .mx td:first-child {{ font-family: var(--font-ui); }} .mx td:not(:first-child) {{ font-family: var(--font-mono); }}
 .sigs {{ display: grid; grid-template-columns: 1fr 1fr; gap: 26px 24px; margin-top: 28px; }} .sig {{ border-top: 1px solid #1a1a1f; padding-top: 4px; }}
 h2 {{ font-size: 14px; margin: 18px 0 4px; font-weight: 500; }} ul {{ margin: 0; padding-left: 18px; color: #55545c; }}
 @media screen {{ body {{ padding: 24px; }} }} @media print {{ .noprint {{ display: none; }} }}
 </style></head><body>
 <h1>{name}</h1><p class="meta">{date}. Maksimum: {max}. Münsif sayı: {nj}.</p>
 <table><thead><tr><th>Yer</th><th>Komanda</th>{entry_head}<th>DemoDay</th><th>Yekun</th><th>Münsif</th></tr></thead><tbody>{rows}</tbody></table>
-<h2>Münsiflərin balları</h2><table>{matrix}</table>
+<h2>Münsiflərin balları</h2><table class="mx">{matrix}</table>
 <h2>Meyarlar</h2><ul>{crit}</ul>
 <div class="sigs">{sigs}</div>
 <p class="noprint"><button type="button" onclick="window.print()">Çap et / PDF</button></p>
@@ -349,7 +400,11 @@ h2 {{ font-size: 14px; margin: 18px 0 4px; font-weight: 500; }} ul {{ margin: 0;
         date = esc(&c.ev.date),
         max = r.max_total,
         nj = d.jurors.iter().filter(|j| j.active).count(),
-        entry_head = if r.include_entry { "<th>Giriş</th>" } else { "" },
+        entry_head = if r.include_entry {
+            "<th>Giriş</th>"
+        } else {
+            ""
+        },
     );
     let mut res = Response::new(Body::from(html));
     res.headers_mut().insert(

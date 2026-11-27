@@ -93,3 +93,40 @@ pub async fn clicker(
     push_stage(&st.pool, &hub, ev.id).await?;
     Ok(ok(serde_json::json!({"slide": s})))
 }
+
+/// Old munsif.im screen addresses without an organisation (`/stage`, `/timer`,
+/// `/speaker`, `/reveal`, `/stage/demo`): printed QR codes and projector
+/// bookmarks keep working. Goes to `DD_DEFAULT_ORG` if set, else to the only
+/// organisation with an active DemoDay; otherwise 404.
+pub async fn legacy_screen(
+    State(st): State<AppState>,
+    uri: axum::http::Uri,
+) -> ApiResult<Response> {
+    use axum::response::{IntoResponse, Redirect};
+    let page = match uri.path() {
+        "/stage" | "/stage/demo" => "stage",
+        "/timer" => "timer",
+        "/speaker" => "speaker",
+        "/reveal" => "reveal",
+        _ => return Err(ApiErr::not_found()),
+    };
+    let slug = match std::env::var("DD_DEFAULT_ORG")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+    {
+        Some(s) => s,
+        None => {
+            let rows: Vec<(String,)> = sqlx::query_as(
+                "select distinct o.slug from dd_events e join programs p on p.id = e.program_id
+                   join orgs o on o.id = e.org_id where o.active and p.status = 'active' limit 2",
+            )
+            .fetch_all(&st.pool)
+            .await?;
+            match rows.as_slice() {
+                [(s,)] => s.clone(),
+                _ => return Err(ApiErr::not_found()),
+            }
+        }
+    };
+    Ok(Redirect::temporary(&format!("/o/{slug}/{page}")).into_response())
+}

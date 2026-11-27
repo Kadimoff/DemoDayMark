@@ -75,6 +75,8 @@ pub struct Facts {
     pub tasks: Vec<TaskFact>,
     pub subs: HashMap<(i64, Owner), OwnerSubs>,
     pub last_activity: HashMap<i64, i64>,
+    /// F2 DemoDay (branch f2-demoday): F1 team id -> DemoDay result (0..1).
+    pub demoday: HashMap<i64, f64>,
 }
 
 fn stored(s: &str) -> Stored {
@@ -208,6 +210,8 @@ impl Facts {
                 .collect(),
             subs: HashMap::new(),
             last_activity: act.into_iter().collect(),
+            // F2 DemoDay (branch f2-demoday)
+            demoday: crate::ssr::dd_rank::scores(pool, program_id).await?,
         };
         // latest review per submission (rows are ordered by time)
         let mut rev: HashMap<i64, (bool, Option<f64>)> = HashMap::new();
@@ -336,7 +340,12 @@ impl Facts {
                 .into_iter()
                 .map(|(t, o)| self.outcome(t, o))
                 .collect(),
-            demoday: None,
+            // F2 DemoDay (branch f2-demoday)
+            demoday: self
+                .team_of
+                .get(&user)
+                .and_then(|t| self.demoday.get(t))
+                .copied(),
         }
     }
 
@@ -365,7 +374,8 @@ impl Facts {
                 .into_iter()
                 .map(|(t, o)| self.outcome(t, o))
                 .collect(),
-            demoday: None,
+            // F2 DemoDay (branch f2-demoday)
+            demoday: self.demoday.get(&team).copied(),
         }
     }
 

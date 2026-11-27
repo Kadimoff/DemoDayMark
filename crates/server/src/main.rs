@@ -5,6 +5,7 @@
 //! munsifim migrate         only run migrations
 //! munsifim seed [--reset]  create the demo organisation (DEMO_PASSWORD)
 //! munsifim import-legacy <sqlite.db> [--org-map a=b] [--uploads DIR] [--dry-run]
+//!   munsifim set-password <username>   (NEW_PASSWORD in env)
 //! ```
 
 use app::ssr::{svc, AppState};
@@ -63,6 +64,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         // F2 DemoDay (branch f2-demoday): import the old Node app's SQLite data
         Some("import-legacy") => {
             server::demoday::legacy::cli(&pool, &args[1..]).await?;
+            return Ok(());
+        }
+        // F2 DemoDay (branch f2-demoday): new password for an imported coordinator
+        // whose old hash could not be kept (password from NEW_PASSWORD, not argv)
+        Some("set-password") => {
+            let user = args
+                .get(1)
+                .ok_or("usage: munsifim set-password <username> (NEW_PASSWORD in env)")?;
+            let pw = std::env::var("NEW_PASSWORD").map_err(|_| "NEW_PASSWORD is not set")?;
+            if pw.chars().count() < 8 {
+                return Err("NEW_PASSWORD: at least 8 characters".into());
+            }
+            let hash = app::ssr::auth::hash_password(&pw).map_err(|e| format!("hash: {e:?}"))?;
+            let r = sqlx::query("update users set password_hash = $2 where username = $1")
+                .bind(user)
+                .bind(hash)
+                .execute(&pool)
+                .await?;
+            if r.rows_affected() == 0 {
+                return Err(format!("no user {user}").into());
+            }
+            sqlx::query(
+                "delete from sessions where user_id = (select id from users where username = $1)",
+            )
+            .bind(user)
+            .execute(&pool)
+            .await?;
+            println!("password set for {user}");
             return Ok(());
         }
         Some(other) => return Err(format!("unknown command: {other}").into()),

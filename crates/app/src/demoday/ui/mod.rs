@@ -85,7 +85,11 @@ pub fn view_of(t: &TimerState, now: i64) -> TimerView {
 
 /// The logo's countdown ring as the timer: arc = time left in the phase.
 #[component]
-pub fn Ring(#[prop(into)] frac: Signal<f64>, #[prop(into)] class: Signal<String>, #[prop(optional)] label: Option<Signal<String>>) -> impl IntoView {
+pub fn Ring(
+    #[prop(into)] frac: Signal<f64>,
+    #[prop(into)] class: Signal<String>,
+    #[prop(optional)] label: Option<Signal<String>>,
+) -> impl IntoView {
     let c = 2.0 * std::f64::consts::PI * 44.0;
     view! {
         <svg class=move || format!("dd-ring {}", class.get()) viewBox="0 0 100 100" aria-hidden="true">
@@ -101,6 +105,7 @@ pub fn Ring(#[prop(into)] frac: Signal<f64>, #[prop(into)] class: Signal<String>
             {label.map(|lb| view! { <text class="dd-ring__label" x="50" y="50" text-anchor="middle" dominant-baseline="central">{move || lb.get()}</text> })}
         </svg>
     }
+    .into_any()
 }
 
 /// Small connection indicator.
@@ -113,6 +118,7 @@ pub fn Conn(connected: RwSignal<bool>) -> impl IntoView {
             {move || if connected.get() { tr(l, "dd.conn.live") } else { tr(l, "dd.conn.retry") }}
         </span>
     }
+    .into_any()
 }
 
 pub fn fmt2(v: Option<f64>) -> String {

@@ -11,6 +11,7 @@
 .dd-row { display: flex; gap: var(--s-2); align-items: center; flex-wrap: wrap; }
 .dd-row--between { justify-content: space-between; }
 .dd-row--wrap { flex-wrap: wrap; }
+.dd-row .dd-input { width: auto; }
 .dd-inline { display: inline; }
 .dd-label { display: block; font-size: var(--fs-13); color: var(--text-2); margin: var(--s-3) 0 var(--s-1); }
 .dd-input { width: 100%; min-height: var(--row-touch); padding: 0 var(--s-3); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); color: var(--text); font: inherit; }
@@ -92,6 +93,7 @@ textarea.dd-input { padding: var(--s-2) var(--s-3); min-height: 0; }
 .dd-cell.is-draft { background: var(--time-soft); color: var(--time); }
 .dd-hv { display: inline-block; margin-right: var(--s-2); }
 .dd-hv.is-changed { color: var(--time); }
+.dd-history td.num { white-space: nowrap; }
 
 /* live panel */
 .dd-live { display: grid; gap: var(--s-4); grid-template-columns: minmax(0, 1fr); }

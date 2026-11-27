@@ -18,7 +18,11 @@ pub fn brand_name(prefix: &str, product: &str) -> String {
         _ => "Hakaton",
     };
     if k.is_empty() {
-        return if p.is_empty() { "Tədbir".into() } else { p.into() };
+        return if p.is_empty() {
+            "Tədbir".into()
+        } else {
+            p.into()
+        };
     }
     if p.is_empty() {
         k.into()
@@ -311,7 +315,12 @@ fn v7(db: &Connection) -> rusqlite::Result<()> {
     db.execute_batch(V7_SQL)?;
     let crit: HashMap<String, (String, i64)> = db
         .prepare("SELECT key, name, max_score FROM criteria")?
-        .query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get::<_, String>(1)?, r.get::<_, i64>(2)?))))?
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                (r.get::<_, String>(1)?, r.get::<_, i64>(2)?),
+            ))
+        })?
         .collect::<Result<_, _>>()?;
     let users: HashMap<i64, String> = db
         .prepare("SELECT id, display_name FROM users")?
@@ -340,7 +349,20 @@ fn v7(db: &Connection) -> rusqlite::Result<()> {
             .and_then(|a| users.get(&a).cloned())
             .unwrap_or_default();
         if action == "scores.wipe" {
-            ins.execute(params!["wipe", None::<i64>, "", None::<i64>, "", "[]", None::<f64>, "", "[]", actor, p.get("deleted").and_then(|v| v.as_i64()), at])?;
+            ins.execute(params![
+                "wipe",
+                None::<i64>,
+                "",
+                None::<i64>,
+                "",
+                "[]",
+                None::<f64>,
+                "",
+                "[]",
+                actor,
+                p.get("deleted").and_then(|v| v.as_i64()),
+                at
+            ])?;
             continue;
         }
         if action == "team.delete" || action == "juror.delete" {
@@ -394,14 +416,25 @@ fn v7(db: &Connection) -> rusqlite::Result<()> {
         let team_id = p.get("teamId").and_then(|v| v.as_i64());
         let tname = team_id
             .and_then(|t| teams.get(&t).cloned())
-            .unwrap_or_else(|| format!("Komanda #{}", team_id.map(|t| t.to_string()).unwrap_or_else(|| "undefined".into())));
+            .unwrap_or_else(|| {
+                format!(
+                    "Komanda #{}",
+                    team_id
+                        .map(|t| t.to_string())
+                        .unwrap_or_else(|| "undefined".into())
+                )
+            });
         let jname = if actor.is_empty() {
             format!("Münsif #{}", actor_id.unwrap_or(0))
         } else {
             actor.clone()
         };
         ins.execute(params![
-            if action == "score.submit" { "submit" } else { "update" },
+            if action == "score.submit" {
+                "submit"
+            } else {
+                "update"
+            },
             actor_id,
             jname,
             team_id,
@@ -409,7 +442,8 @@ fn v7(db: &Connection) -> rusqlite::Result<()> {
             serde_json::to_string(&values).unwrap_or_else(|_| "[]".into()),
             p.get("total").and_then(|v| v.as_f64()),
             p.get("note").and_then(|v| v.as_str()).unwrap_or(""),
-            serde_json::to_string(p.get("tags").unwrap_or(&Value::Array(vec![]))).unwrap_or_else(|_| "[]".into()),
+            serde_json::to_string(p.get("tags").unwrap_or(&Value::Array(vec![])))
+                .unwrap_or_else(|_| "[]".into()),
             actor,
             None::<i64>,
             at
@@ -432,7 +466,9 @@ fn v9(db: &Connection) -> rusqlite::Result<()> {
           );",
     )?;
     let ev: Option<(String, String)> = db
-        .query_row("SELECT name, product FROM event WHERE id = 1", [], |r| Ok((r.get(0)?, r.get(1)?)))
+        .query_row("SELECT name, product FROM event WHERE id = 1", [], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
         .optional()?;
     let name = ev
         .map(|(n, p)| brand_name(&n, &p))
@@ -578,10 +614,14 @@ mod tests {
     fn empty_database_reaches_v16() {
         let db = Connection::open_in_memory().unwrap();
         assert_eq!(upgrade(&db).unwrap(), 0);
-        let v: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        let v: i64 = db
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(v, 16);
         // an org without an event row still gets its event
-        let n: i64 = db.query_row("SELECT COUNT(*) FROM events", [], |r| r.get(0)).unwrap();
+        let n: i64 = db
+            .query_row("SELECT COUNT(*) FROM events", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(n, 1);
     }
 
@@ -612,10 +652,15 @@ mod tests {
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
             )
             .unwrap();
-        assert_eq!((kind.as_str(), jn.as_str(), tn.as_str(), ev), ("submit", "Əli", "Pycore", 1));
+        assert_eq!(
+            (kind.as_str(), jn.as_str(), tn.as_str(), ev),
+            ("submit", "Əli", "Pycore", 1)
+        );
         assert!(vals.contains("\"Komanda\""));
         assert_eq!(org, "Ignite DemoDay");
-        let name: String = db.query_row("SELECT name FROM event", [], |r| r.get(0)).unwrap();
+        let name: String = db
+            .query_row("SELECT name FROM event", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(name, "Ignite DemoDay");
     }
 }

@@ -163,7 +163,11 @@ pub async fn event_by_id(pool: &PgPool, id: i64) -> DbResult<Option<EventRow>> {
         .await
 }
 
-pub async fn event_for_program(pool: &PgPool, program: i64, org: i64) -> DbResult<Option<EventRow>> {
+pub async fn event_for_program(
+    pool: &PgPool,
+    program: i64,
+    org: i64,
+) -> DbResult<Option<EventRow>> {
     sqlx::query_as::<_, EventRow>(&format!(
         "{EV_SELECT} where e.program_id = $1 and e.org_id = $2"
     ))
@@ -534,7 +538,11 @@ pub async fn reveal_admin(pool: &PgPool, ev: &EventRow) -> DbResult<RevealAdmin>
                 reveal::StepKind::Reveal => "reveal".into(),
             },
             rank: s.entries[st.index].rank,
-            names: st.indices.iter().map(|i| s.entries[*i].name.clone()).collect(),
+            names: st
+                .indices
+                .iter()
+                .map(|i| s.entries[*i].name.clone())
+                .collect(),
         }),
         _ => None,
     };
@@ -545,7 +553,10 @@ pub async fn reveal_admin(pool: &PgPool, ev: &EventRow) -> DbResult<RevealAdmin>
             .map(|e| (e.team_id, e.rank, (e.score * 100.0) as i64, e.n))
             .collect::<Vec<_>>()
     };
-    let stale = snap.as_ref().map(|s| sig(s) != sig(&fresh)).unwrap_or(false);
+    let stale = snap
+        .as_ref()
+        .map(|s| sig(s) != sig(&fresh))
+        .unwrap_or(false);
     Ok(RevealAdmin {
         enabled: ev.reveal_enabled,
         step,
@@ -576,10 +587,11 @@ pub async fn save_timer(pool: &PgPool, event: i64, t: &TimerState) -> DbResult<(
 
 /// Creates the DemoDay of a programme with the default rubric (idempotent).
 pub async fn ensure_event(pool: &PgPool, org: i64, program: i64, name: &str) -> DbResult<i64> {
-    if let Some((id,)) = sqlx::query_as::<_, (i64,)>("select id from dd_events where program_id = $1")
-        .bind(program)
-        .fetch_optional(pool)
-        .await?
+    if let Some((id,)) =
+        sqlx::query_as::<_, (i64,)>("select id from dd_events where program_id = $1")
+            .bind(program)
+            .fetch_optional(pool)
+            .await?
     {
         return Ok(id);
     }

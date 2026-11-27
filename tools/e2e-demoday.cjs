@@ -26,11 +26,13 @@ const problems = [];
 const notes = [];
 let shotNo = 0;
 let expect4xx = false;
+let offlineWindow = false; // judge 1 is offline on purpose: network errors are expected
 
 function attach(page, label) {
   page.on("console", (m) => {
     if (m.type() !== "error") return;
     if (expect4xx && /status of 4\d\d/.test(m.text())) return;
+    if (offlineWindow && label === "judge1" && /ERR_INTERNET_DISCONNECTED|WebSocket|Failed to fetch|ERR_NAME|net::/.test(m.text())) return;
     problems.push(`[${label}] console: ${m.text()} @ ${page.url()}`);
   });
   page.on("pageerror", (e) => problems.push(`[${label}] pageerror: ${e.message} @ ${page.url()}`));
@@ -248,6 +250,7 @@ async function noControls(page, name) {
     // offline: judge 1 scores team 2 without network; the outbox sends it later
     await j1.evaluate((name) => [...document.querySelectorAll(".dd-chip")].find((b) => b.textContent.includes(name)).click(), teams[1].name);
     await sleep(200);
+    offlineWindow = true;
     await j1.setOfflineMode(true);
     for (const [ci, c] of crit.entries()) {
       await j1.evaluate((ci, v) => {
@@ -257,11 +260,14 @@ async function noControls(page, name) {
     }
     await j1.evaluate(() => [...document.querySelectorAll(".dd-score__foot button")].pop().click());
     await sleep(1500);
+    if (!(await j1.$(".dd-banner--queue"))) problems.push("[outbox] no queued notice while offline");
     const queued = await j1.evaluate(() => JSON.parse(localStorage.getItem("dd.outbox.v1") || "[]").length);
     if (queued !== 1) problems.push(`[outbox] expected 1 queued op offline, got ${queued}`);
     await shot(j1, "judge-offline", { full: false });
     await j1.setOfflineMode(false);
     await j1.waitForFunction(() => JSON.parse(localStorage.getItem("dd.outbox.v1") || "[]").length === 0, { timeout: 20000 }).catch(() => problems.push("[outbox] not flushed after reconnect"));
+    await sleep(1500);
+    offlineWindow = false;
     notes.push(`outbox: 1 op queued offline, flushed after reconnect`);
 
     // judges 2 and 3 score everything by API (same op semantics; one op is sent twice)
@@ -369,7 +375,7 @@ async function noControls(page, name) {
       if (!s.reveal.next) break;
       await must(coord, "POST", "/dd/api/admin/reveal", { op: "next" });
       steps++;
-      await sleep(700);
+      await sleep(1300);
       if (s.reveal.next.kind === "suspense" && s.reveal.next.rank === 1) await shot(rev, "screen-reveal-suspense", { full: false });
       if (steps > 30) break;
     }
