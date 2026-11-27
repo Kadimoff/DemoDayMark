@@ -1,0 +1,677 @@
+{
+ "v3.db": {
+  "schema": 3,
+  "programs": {
+   "root:1": [
+    {
+     "name": "Qamma",
+     "rank": 1,
+     "score": 78.33,
+     "demo": 33.33,
+     "entry": 45,
+     "n": 3
+    },
+    {
+     "name": "Alfa",
+     "rank": 2,
+     "score": 70.5,
+     "demo": 29,
+     "entry": 41.5,
+     "n": 4
+    },
+    {
+     "name": "Beta",
+     "rank": 3,
+     "score": 66.67,
+     "demo": 28.67,
+     "entry": 38,
+     "n": 3
+    },
+    {
+     "name": "Delta",
+     "rank": 4,
+     "score": 65,
+     "demo": 27,
+     "entry": 38,
+     "n": 4
+    }
+   ]
+  },
+  "counts": {
+   "teams": 5,
+   "criteria": 6,
+   "scores": 19,
+   "score_history": 19
+  }
+ },
+ "v6.db": {
+  "schema": 6,
+  "programs": {
+   "root:1": [
+    {
+     "name": "Qamma",
+     "rank": 1,
+     "score": 78.33,
+     "demo": 33.33,
+     "entry": 45,
+     "n": 3
+    },
+    {
+     "name": "Alfa",
+     "rank": 2,
+     "score": 70.5,
+     "demo": 29,
+     "entry": 41.5,
+     "n": 4
+    },
+    {
+     "name": "Beta",
+     "rank": 3,
+     "score": 66.67,
+     "demo": 28.67,
+     "entry": 38,
+     "n": 3
+    },
+    {
+     "name": "Delta",
+     "rank": 4,
+     "score": 65,
+     "demo": 27,
+     "entry": 38,
+     "n": 4
+    }
+   ]
+  },
+  "counts": {
+   "teams": 5,
+   "criteria": 6,
+   "scores": 19,
+   "score_history": 19
+  }
+ },
+ "v7.db": {
+  "schema": 7,
+  "programs": {
+   "root:1": [
+    {
+     "name": "Pycore v7",
+     "rank": 1,
+     "score": 69.33,
+     "demo": 29.33,
+     "entry": 40,
+     "n": 3
+    },
+    {
+     "name": "Tusi Lab v7",
+     "rank": 2,
+     "score": 64,
+     "demo": 27,
+     "entry": 37,
+     "n": 2
+    },
+    {
+     "name": "Əkinçi AI v7",
+     "rank": 3,
+     "score": 61.17,
+     "demo": 26.67,
+     "entry": 34.5,
+     "n": 3
+    },
+    {
+     "name": "Qala v7",
+     "rank": 4,
+     "score": 59.67,
+     "demo": 28.67,
+     "entry": 31,
+     "n": 3
+    },
+    {
+     "name": "Komanda 5",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    },
+    {
+     "name": "Komanda 6",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    },
+    {
+     "name": "Komanda 7",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    },
+    {
+     "name": "Komanda 8",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    }
+   ]
+  },
+  "counts": {
+   "teams": 8,
+   "criteria": 6,
+   "scores": 12,
+   "score_history": 12
+  }
+ },
+ "v8.db": {
+  "schema": 8,
+  "programs": {
+   "root:1": [
+    {
+     "name": "Pycore v8",
+     "rank": 1,
+     "score": 69.33,
+     "demo": 29.33,
+     "entry": 40,
+     "n": 3
+    },
+    {
+     "name": "Tusi Lab v8",
+     "rank": 2,
+     "score": 64,
+     "demo": 27,
+     "entry": 37,
+     "n": 2
+    },
+    {
+     "name": "Əkinçi AI v8",
+     "rank": 3,
+     "score": 61.17,
+     "demo": 26.67,
+     "entry": 34.5,
+     "n": 3
+    },
+    {
+     "name": "Qala v8",
+     "rank": 4,
+     "score": 59.67,
+     "demo": 28.67,
+     "entry": 31,
+     "n": 3
+    },
+    {
+     "name": "Komanda 5",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    },
+    {
+     "name": "Komanda 6",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    },
+    {
+     "name": "Komanda 7",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    },
+    {
+     "name": "Komanda 8",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    }
+   ]
+  },
+  "counts": {
+   "teams": 8,
+   "criteria": 6,
+   "scores": 12,
+   "score_history": 12
+  }
+ },
+ "v9.db": {
+  "schema": 9,
+  "programs": {
+   "root:1": [
+    {
+     "name": "Pycore v9",
+     "rank": 1,
+     "score": 69.33,
+     "demo": 29.33,
+     "entry": 40,
+     "n": 3
+    },
+    {
+     "name": "Tusi Lab v9",
+     "rank": 2,
+     "score": 65,
+     "demo": 28,
+     "entry": 37,
+     "n": 3
+    },
+    {
+     "name": "Əkinçi AI v9",
+     "rank": 3,
+     "score": 61.17,
+     "demo": 26.67,
+     "entry": 34.5,
+     "n": 3
+    },
+    {
+     "name": "Qala v9",
+     "rank": 4,
+     "score": 59.67,
+     "demo": 28.67,
+     "entry": 31,
+     "n": 3
+    },
+    {
+     "name": "Komanda 5",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    },
+    {
+     "name": "Komanda 6",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    },
+    {
+     "name": "Komanda 7",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    },
+    {
+     "name": "Komanda 8",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    }
+   ],
+   "beta:2": [
+    {
+     "name": "Tusi Lab beta",
+     "rank": 1,
+     "score": 29,
+     "demo": 29,
+     "entry": 37,
+     "n": 2
+    },
+    {
+     "name": "Qala beta",
+     "rank": 2,
+     "score": 28,
+     "demo": 28,
+     "entry": 31,
+     "n": 2
+    },
+    {
+     "name": "Pycore beta",
+     "rank": 3,
+     "score": 27,
+     "demo": 27,
+     "entry": 40,
+     "n": 2
+    },
+    {
+     "name": "Əkinçi AI beta",
+     "rank": 4,
+     "score": 26,
+     "demo": 26,
+     "entry": 34.5,
+     "n": 2
+    }
+   ]
+  },
+  "counts": {
+   "teams": 12,
+   "criteria": 12,
+   "scores": 20,
+   "score_history": 20
+  }
+ },
+ "v10.db": {
+  "schema": 10,
+  "programs": {
+   "root:1": [
+    {
+     "name": "Pycore v10",
+     "rank": 1,
+     "score": 69.33,
+     "demo": 29.33,
+     "entry": 40,
+     "n": 3
+    },
+    {
+     "name": "Tusi Lab v10",
+     "rank": 2,
+     "score": 65,
+     "demo": 28,
+     "entry": 37,
+     "n": 3
+    },
+    {
+     "name": "Əkinçi AI v10",
+     "rank": 3,
+     "score": 61.17,
+     "demo": 26.67,
+     "entry": 34.5,
+     "n": 3
+    },
+    {
+     "name": "Qala v10",
+     "rank": 4,
+     "score": 59.67,
+     "demo": 28.67,
+     "entry": 31,
+     "n": 3
+    },
+    {
+     "name": "Komanda 5",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    },
+    {
+     "name": "Komanda 6",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    },
+    {
+     "name": "Komanda 7",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    },
+    {
+     "name": "Komanda 8",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    }
+   ]
+  },
+  "counts": {
+   "teams": 8,
+   "criteria": 6,
+   "scores": 12,
+   "score_history": 12
+  }
+ },
+ "v11.db": {
+  "schema": 11,
+  "programs": {
+   "root:1": [
+    {
+     "name": "Pycore v11",
+     "rank": 1,
+     "score": 69.33,
+     "demo": 29.33,
+     "entry": 40,
+     "n": 3
+    },
+    {
+     "name": "Tusi Lab v11",
+     "rank": 2,
+     "score": 65,
+     "demo": 28,
+     "entry": 37,
+     "n": 3
+    },
+    {
+     "name": "Əkinçi AI v11",
+     "rank": 3,
+     "score": 61.17,
+     "demo": 26.67,
+     "entry": 34.5,
+     "n": 3
+    },
+    {
+     "name": "Qala v11",
+     "rank": 4,
+     "score": 59.67,
+     "demo": 28.67,
+     "entry": 31,
+     "n": 3
+    },
+    {
+     "name": "Komanda 5",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    },
+    {
+     "name": "Komanda 6",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    },
+    {
+     "name": "Komanda 7",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    },
+    {
+     "name": "Komanda 8",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    }
+   ],
+   "root:2": [
+    {
+     "name": "Pycore tc",
+     "rank": 1,
+     "score": 8.5,
+     "demo": 8.5,
+     "entry": 40,
+     "n": 2
+    },
+    {
+     "name": "Tusi Lab tc",
+     "rank": 2,
+     "score": 5.5,
+     "demo": 5.5,
+     "entry": 37,
+     "n": 2
+    },
+    {
+     "name": "Əkinçi AI tc",
+     "rank": 3,
+     "score": 2.5,
+     "demo": 2.5,
+     "entry": 34.5,
+     "n": 2
+    }
+   ]
+  },
+  "counts": {
+   "teams": 11,
+   "criteria": 7,
+   "scores": 18,
+   "score_history": 18
+  }
+ },
+ "v16.db": {
+  "schema": 16,
+  "programs": {
+   "root:1": [
+    {
+     "name": "Pycore ig",
+     "rank": 1,
+     "score": 67.5,
+     "demo": 27.5,
+     "entry": 40,
+     "n": 4
+    },
+    {
+     "name": "Tusi Lab ig",
+     "rank": 2,
+     "score": 63,
+     "demo": 26,
+     "entry": 37,
+     "n": 3
+    },
+    {
+     "name": "Əkinçi AI ig",
+     "rank": 3,
+     "score": 61,
+     "demo": 26.5,
+     "entry": 34.5,
+     "n": 4
+    },
+    {
+     "name": "Qala ig",
+     "rank": 4,
+     "score": 59.5,
+     "demo": 28.5,
+     "entry": 31,
+     "n": 4
+    },
+    {
+     "name": "Komanda 5",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    },
+    {
+     "name": "Komanda 6",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    },
+    {
+     "name": "Komanda 7",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    },
+    {
+     "name": "Komanda 8",
+     "rank": null,
+     "score": null,
+     "demo": null,
+     "entry": null,
+     "n": 0
+    }
+   ],
+   "root:2": [
+    {
+     "name": "Pycore tc",
+     "rank": 1,
+     "score": 36.67,
+     "demo": 36.67,
+     "entry": 40,
+     "n": 3
+    },
+    {
+     "name": "Qala tc",
+     "rank": 2,
+     "score": 28.67,
+     "demo": 28.67,
+     "entry": 31,
+     "n": 3
+    },
+    {
+     "name": "Tusi Lab tc",
+     "rank": 3,
+     "score": 28,
+     "demo": 28,
+     "entry": 37,
+     "n": 3
+    },
+    {
+     "name": "Əkinçi AI tc",
+     "rank": 4,
+     "score": 26.67,
+     "demo": 26.67,
+     "entry": 34.5,
+     "n": 3
+    }
+   ],
+   "idda:3": [
+    {
+     "name": "Tusi Lab idda",
+     "rank": 1,
+     "score": 29.33,
+     "demo": 29.33,
+     "entry": 37,
+     "n": 3
+    },
+    {
+     "name": "Əkinçi AI idda",
+     "rank": 2,
+     "score": 28,
+     "demo": 28,
+     "entry": 34.5,
+     "n": 3
+    },
+    {
+     "name": "Pycore idda",
+     "rank": 3,
+     "score": 27.33,
+     "demo": 27.33,
+     "entry": 40,
+     "n": 3
+    }
+   ]
+  },
+  "counts": {
+   "teams": 15,
+   "criteria": 18,
+   "scores": 37,
+   "score_history": 39
+  },
+  "teamCode": "NKU48K3XR79D",
+  "coordinator": "idda-coord",
+  "password": "legacy-pass-123"
+ }
+}

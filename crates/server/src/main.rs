@@ -4,6 +4,7 @@
 //! munsifim                 run the web server (migrations run first)
 //! munsifim migrate         only run migrations
 //! munsifim seed [--reset]  create the demo organisation (DEMO_PASSWORD)
+//! munsifim import-legacy <sqlite.db> [--org-map a=b] [--uploads DIR] [--dry-run]
 //! ```
 
 use app::ssr::{svc, AppState};
@@ -57,6 +58,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             }
             let pw = std::env::var("DEMO_PASSWORD").map_err(|_| "DEMO_PASSWORD is not set")?;
             seed::seed(&pool, &pw).await?;
+            return Ok(());
+        }
+        // F2 DemoDay (branch f2-demoday): import the old Node app's SQLite data
+        Some("import-legacy") => {
+            server::demoday::legacy::cli(&pool, &args[1..]).await?;
             return Ok(());
         }
         Some(other) => return Err(format!("unknown command: {other}").into()),

@@ -1,6 +1,8 @@
 //! munsif.im HTTP server: Axum router, auth middleware, CSRF origin check,
 //! page guards, uploads, CSV export, migrations and demo seed.
 
+// F2 DemoDay (branch f2-demoday)
+pub mod demoday;
 pub mod seed;
 
 use app::ssr::auth::{self, AuthCtx, SESSION_COOKIE};
@@ -90,6 +92,8 @@ pub fn build_app(state: AppState) -> Router {
         .route("/healthz", get(health))
         .route("/join", get(join_redirect))
         .nest_service("/style", ServeDir::new(style_dir))
+        // F2 DemoDay (branch f2-demoday): JSON API + WebSocket under /dd
+        .merge(demoday::router())
         .leptos_routes_with_context(
             &state,
             routes,
@@ -104,6 +108,8 @@ pub fn build_app(state: AppState) -> Router {
         .layer(middleware::from_fn_with_state(state.clone(), auth_mw))
         .layer(middleware::from_fn(csrf_mw))
         .layer(middleware::from_fn(headers_mw))
+        // F2 DemoDay (branch f2-demoday): realtime hub
+        .layer(axum::Extension(demoday::Hub::new()))
         .with_state(state)
 }
 
