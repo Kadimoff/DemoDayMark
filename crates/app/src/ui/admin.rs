@@ -120,11 +120,16 @@ pub fn ProgramsView() -> impl IntoView {
     let switch = ServerAction::<SwitchProgram>::new();
     let weights = ServerAction::<SetWeights>::new();
     Effect::new(move |_| {
-        if matches!(switch.value().get(), Some(Ok(()))) || matches!(create.value().get(), Some(Ok(_))) {
+        if matches!(switch.value().get(), Some(Ok(())))
+            || matches!(create.value().get(), Some(Ok(_)))
+        {
             hard_go("/admin/programs");
         }
     });
-    let data = Resource::new(move || (status.version().get(), weights.version().get()), |_| get_programs());
+    let data = Resource::new(
+        move || (status.version().get(), weights.version().get()),
+        |_| get_programs(),
+    );
     view! {
         <AppFrame>
             <PageHead title=t(l, "prog.title") />
@@ -373,11 +378,18 @@ pub fn MapEditorView() -> impl IntoView {
 }
 
 #[component]
-fn ModuleForm(action: ServerAction<SaveModule>, tracks: Vec<TrackDto>, m: Option<AdminModule>) -> impl IntoView {
+fn ModuleForm(
+    action: ServerAction<SaveModule>,
+    tracks: Vec<TrackDto>,
+    m: Option<AdminModule>,
+) -> impl IntoView {
     let l = use_lang();
     let id = m.as_ref().map(|m| m.id.to_string()).unwrap_or_default();
     let cur_track = m.as_ref().map(|m| m.track_id).unwrap_or(0);
-    let check = m.as_ref().map(|m| m.check_kind.clone()).unwrap_or_else(|| "none".into());
+    let check = m
+        .as_ref()
+        .map(|m| m.check_kind.clone())
+        .unwrap_or_else(|| "none".into());
     view! {
         <ActionForm action=action attr:class="form">
             <input type="hidden" name="module_id" value=id />
@@ -411,7 +423,10 @@ pub fn TasksAdminView() -> impl IntoView {
     let l = use_lang();
     let task = ServerAction::<CreateTask>::new();
     let rubric = ServerAction::<CreateRubric>::new();
-    let data = Resource::new(move || (task.version().get(), rubric.version().get()), |_| get_tasks_admin());
+    let data = Resource::new(
+        move || (task.version().get(), rubric.version().get()),
+        |_| get_tasks_admin(),
+    );
     view! {
         <AppFrame>
             <PageHead title=t(l, "tadmin.title") />
@@ -525,7 +540,15 @@ pub fn PeopleView() -> impl IntoView {
     let invite = ServerAction::<CreateInvite>::new();
     let milestone = ServerAction::<CreateMilestone>::new();
     let data = Resource::new(
-        move || (team.version().get(), member.version().get(), mentor.version().get(), invite.version().get(), milestone.version().get()),
+        move || {
+            (
+                team.version().get(),
+                member.version().get(),
+                mentor.version().get(),
+                invite.version().get(),
+                milestone.version().get(),
+            )
+        },
         |_| get_people(),
     );
     view! {
@@ -680,7 +703,10 @@ pub fn RootView() -> impl IntoView {
     let l = use_lang();
     let create = ServerAction::<RootCreateOrg>::new();
     let toggle = ServerAction::<RootSetOrgActive>::new();
-    let data = Resource::new(move || (create.version().get(), toggle.version().get()), |_| get_root());
+    let data = Resource::new(
+        move || (create.version().get(), toggle.version().get()),
+        |_| get_root(),
+    );
     view! {
         <AppFrame>
             <PageHead title=t(l, "root.title") sub=t(l, "root.sub") />

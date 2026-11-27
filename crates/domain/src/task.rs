@@ -115,7 +115,11 @@ mod tests {
 
     #[test]
     fn revise_loop() {
-        let s = Assigned.apply(Submit).unwrap().apply(RequestRevision).unwrap();
+        let s = Assigned
+            .apply(Submit)
+            .unwrap()
+            .apply(RequestRevision)
+            .unwrap();
         assert_eq!(s, Revise);
         assert!(s.can_submit());
         assert_eq!(s.apply(Submit), Some(Submitted));

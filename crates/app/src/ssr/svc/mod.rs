@@ -23,7 +23,9 @@ pub fn fmt_ts(t: DateTime<Utc>) -> String {
 }
 
 pub fn fmt_epoch(ts: Option<i64>) -> String {
-    ts.and_then(|s| DateTime::<Utc>::from_timestamp(s, 0)).map(fmt_ts).unwrap_or_default()
+    ts.and_then(|s| DateTime::<Utc>::from_timestamp(s, 0))
+        .map(fmt_ts)
+        .unwrap_or_default()
 }
 
 /// Parse `<input type="datetime-local">` (Baku time) into UTC.
@@ -36,7 +38,9 @@ pub fn parse_local_dt(s: &str) -> Option<DateTime<Utc>> {
         .or_else(|_| NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S"))
         .or_else(|_| NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M"))
         .ok()?;
-    tz().from_local_datetime(&n).single().map(|d| d.with_timezone(&Utc))
+    tz().from_local_datetime(&n)
+        .single()
+        .map(|d| d.with_timezone(&Utc))
 }
 
 pub fn now_epoch() -> i64 {
@@ -60,7 +64,10 @@ pub fn opt_text(s: Option<String>) -> Option<String> {
 /// Accept only http(s) links.
 pub fn valid_url(s: &str) -> AppResult<String> {
     let t = s.trim();
-    if (t.starts_with("https://") || t.starts_with("http://")) && t.len() < 2000 && !t.contains(char::is_whitespace) {
+    if (t.starts_with("https://") || t.starts_with("http://"))
+        && t.len() < 2000
+        && !t.contains(char::is_whitespace)
+    {
         Ok(t.to_string())
     } else {
         Err(AppError::Bad("err.bad_url"))
@@ -84,7 +91,11 @@ pub async fn log_activity(pool: &PgPool, ctx: &AuthCtx, kind: &str, subject: &st
 }
 
 /// The user's team in a programme.
-pub async fn team_of(pool: &PgPool, program_id: i64, user_id: i64) -> AppResult<Option<(i64, String)>> {
+pub async fn team_of(
+    pool: &PgPool,
+    program_id: i64,
+    user_id: i64,
+) -> AppResult<Option<(i64, String)>> {
     Ok(sqlx::query_as(
         "select t.id, t.name from team_members tm join teams t on t.id = tm.team_id
           where t.program_id = $1 and tm.user_id = $2 limit 1",
@@ -96,7 +107,11 @@ pub async fn team_of(pool: &PgPool, program_id: i64, user_id: i64) -> AppResult<
 }
 
 /// Teams a mentor is assigned to in a programme.
-pub async fn mentor_team_ids(pool: &PgPool, program_id: i64, mentor_id: i64) -> AppResult<Vec<i64>> {
+pub async fn mentor_team_ids(
+    pool: &PgPool,
+    program_id: i64,
+    mentor_id: i64,
+) -> AppResult<Vec<i64>> {
     let v: Vec<(i64,)> = sqlx::query_as(
         "select team_id from mentor_assignments where program_id = $1 and mentor_id = $2",
     )
@@ -125,11 +140,12 @@ pub async fn ensure_member(pool: &PgPool, ctx: &AuthCtx, user_id: i64) -> AppRes
 /// Is the team part of the caller's programme?
 pub async fn ensure_team(pool: &PgPool, ctx: &AuthCtx, team_id: i64) -> AppResult<String> {
     let p = ctx.program()?;
-    let r: Option<(String,)> = sqlx::query_as("select name from teams where id = $1 and program_id = $2")
-        .bind(team_id)
-        .bind(p)
-        .fetch_optional(pool)
-        .await?;
+    let r: Option<(String,)> =
+        sqlx::query_as("select name from teams where id = $1 and program_id = $2")
+            .bind(team_id)
+            .bind(p)
+            .fetch_optional(pool)
+            .await?;
     r.map(|x| x.0).ok_or(AppError::NotFound)
 }
 

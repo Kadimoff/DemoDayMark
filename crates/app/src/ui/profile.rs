@@ -1,7 +1,10 @@
 //! Profile, settings and team pages.
 
 use super::learn::TaskList;
-use super::{hard_go, num1, pct, use_lang, ActionError, AppFrame, Bar, ErrorBox, Loading, MeRes, PageHead, StatusBadge};
+use super::{
+    hard_go, num1, pct, use_lang, ActionError, AppFrame, Bar, ErrorBox, Loading, MeRes, PageHead,
+    StatusBadge,
+};
 use crate::api::*;
 use crate::i18n::t;
 use crate::svg;
@@ -209,7 +212,10 @@ pub fn TeamView() -> impl IntoView {
     let params = use_params_map();
     let tid = move || params.read().get("id").and_then(|s| s.parse::<i64>().ok());
     let approve = ServerAction::<ApproveGate>::new();
-    let data = Resource::new(move || (tid(), approve.version().get()), |(id, _)| get_team(id));
+    let data = Resource::new(
+        move || (tid(), approve.version().get()),
+        |(id, _)| get_team(id),
+    );
     view! {
         <AppFrame>
             <Suspense fallback=|| view! { <Loading /> }>

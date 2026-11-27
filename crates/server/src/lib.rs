@@ -80,7 +80,12 @@ pub fn build_app(state: AppState) -> Router {
     Router::new()
         .route("/logout", post(logout))
         .route("/export/ranking.csv", get(export_csv))
-        .route("/upload/task/{id}", post(upload).layer(DefaultBodyLimit::max((MAX_UPLOAD_MB as usize + 1) * 1024 * 1024)))
+        .route(
+            "/upload/task/{id}",
+            post(upload).layer(DefaultBodyLimit::max(
+                (MAX_UPLOAD_MB as usize + 1) * 1024 * 1024,
+            )),
+        )
         .route("/files/{id}", get(download))
         .route("/healthz", get(health))
         .nest_service("/style", ServeDir::new(style_dir))
@@ -117,7 +122,11 @@ async fn auth_mw(State(st): State<AppState>, mut req: Request, next: Next) -> Re
 /// Reject cross-site state-changing requests (Origin/Referer must match Host).
 async fn csrf_mw(req: Request, next: Next) -> Response {
     if !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS) {
-        let host = req.headers().get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
+        let host = req
+            .headers()
+            .get(header::HOST)
+            .and_then(|h| h.to_str().ok())
+            .unwrap_or("");
         let src = req
             .headers()
             .get(header::ORIGIN)
@@ -125,7 +134,13 @@ async fn csrf_mw(req: Request, next: Next) -> Response {
             .and_then(|h| h.to_str().ok())
             .map(|s| s.to_string());
         if let Some(src) = src {
-            let src_host = src.split("://").nth(1).unwrap_or("").split('/').next().unwrap_or("");
+            let src_host = src
+                .split("://")
+                .nth(1)
+                .unwrap_or("")
+                .split('/')
+                .next()
+                .unwrap_or("");
             if src == "null" || src_host != host {
                 return (StatusCode::FORBIDDEN, "cross-site request blocked").into_response();
             }
@@ -137,7 +152,10 @@ async fn csrf_mw(req: Request, next: Next) -> Response {
 async fn headers_mw(req: Request, next: Next) -> Response {
     let mut res = next.run(req).await;
     let h = res.headers_mut();
-    h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
+    h.insert(
+        "x-content-type-options",
+        HeaderValue::from_static("nosniff"),
+    );
     h.insert("referrer-policy", HeaderValue::from_static("same-origin"));
     h.insert("x-frame-options", HeaderValue::from_static("DENY"));
     let is_html = h
@@ -164,7 +182,13 @@ pub fn page_rule(path: &str) -> Option<&'static [&'static str]> {
         Some(&["coordinator", "mentor"])
     } else if seg("/home") || seg("/tasks") || seg("/team") {
         Some(&["participant", "coordinator", "mentor"])
-    } else if seg("/map") || seg("/modules") || seg("/ranking") || seg("/teams") || seg("/u") || seg("/profile") {
+    } else if seg("/map")
+        || seg("/modules")
+        || seg("/ranking")
+        || seg("/teams")
+        || seg("/u")
+        || seg("/profile")
+    {
         Some(MEMBER)
     } else if seg("/settings") {
         Some(ANY)
@@ -206,14 +230,24 @@ async fn logout(State(st): State<AppState>, req: Request) -> Response {
         let _ = auth::delete_session(&st.pool, &tok).await;
     }
     let mut res = Redirect::to("/login").into_response();
-    res.headers_mut()
-        .insert(header::SET_COOKIE, HeaderValue::from_str(&auth::clear_session_cookie()).unwrap());
+    res.headers_mut().insert(
+        header::SET_COOKIE,
+        HeaderValue::from_str(&auth::clear_session_cookie()).unwrap(),
+    );
     res
 }
 
 async fn health(State(st): State<AppState>) -> Response {
-    match sqlx::query_as::<_, (i32,)>("select 1").fetch_one(&st.pool).await {
-        Ok(_) => (StatusCode::OK, [(header::CONTENT_TYPE, "application/json")], r#"{"ok":true}"#).into_response(),
+    match sqlx::query_as::<_, (i32,)>("select 1")
+        .fetch_one(&st.pool)
+        .await
+    {
+        Ok(_) => (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json")],
+            r#"{"ok":true}"#,
+        )
+            .into_response(),
         Err(_) => (StatusCode::SERVICE_UNAVAILABLE, r#"{"ok":false}"#).into_response(),
     }
 }
@@ -227,7 +261,10 @@ async fn export_csv(State(st): State<AppState>, req: Request) -> Response {
             StatusCode::OK,
             [
                 (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
-                (header::CONTENT_DISPOSITION, "attachment; filename=\"ranking.csv\""),
+                (
+                    header::CONTENT_DISPOSITION,
+                    "attachment; filename=\"ranking.csv\"",
+                ),
             ],
             format!("\u{feff}{csv}"),
         )
@@ -263,7 +300,10 @@ async fn upload(State(st): State<AppState>, Path(task_id): Path<i64>, req: Reque
         let Some(ext) = allowed_extension(&name) else {
             return back(Some("err.file_type"));
         };
-        let mime = field.content_type().unwrap_or("application/octet-stream").to_string();
+        let mime = field
+            .content_type()
+            .unwrap_or("application/octet-stream")
+            .to_string();
         let bytes = match field.bytes().await {
             Ok(b) => b,
             Err(_) => return back(Some("err.file_size")),
@@ -274,7 +314,11 @@ async fn upload(State(st): State<AppState>, Path(task_id): Path<i64>, req: Reque
         if bytes.len() as u64 > MAX_UPLOAD_MB * 1024 * 1024 {
             return back(Some("err.file_size"));
         }
-        let rel = format!("uploads/{}/{}.{ext}", ctx.org_id.unwrap_or(0), uuid::Uuid::new_v4());
+        let rel = format!(
+            "uploads/{}/{}.{ext}",
+            ctx.org_id.unwrap_or(0),
+            uuid::Uuid::new_v4()
+        );
         let full: PathBuf = st.data_dir.join(&rel);
         if let Some(dir) = full.parent() {
             if tokio::fs::create_dir_all(dir).await.is_err() {
@@ -289,8 +333,15 @@ async fn upload(State(st): State<AppState>, Path(task_id): Path<i64>, req: Reque
             .filter(|c| !c.is_control() && *c != '/' && *c != '\\' && *c != '"')
             .take(120)
             .collect();
-        let meta = FileMeta { name: clean_name, path: rel, size: bytes.len() as i64, mime };
-        return match svc::tasks::create_submission(&st.pool, &ctx, task_id, None, None, Some(meta)).await {
+        let meta = FileMeta {
+            name: clean_name,
+            path: rel,
+            size: bytes.len() as i64,
+            mime,
+        };
+        return match svc::tasks::create_submission(&st.pool, &ctx, task_id, None, None, Some(meta))
+            .await
+        {
             Ok(_) => back(None),
             Err(e) => {
                 let _ = tokio::fs::remove_file(&full).await;
@@ -318,8 +369,14 @@ async fn download(State(st): State<AppState>, Path(id): Path<i64>, req: Request)
         Ok(bytes) => {
             let mut res = Response::new(Body::from(bytes));
             let h = res.headers_mut();
-            h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
-            let disp = format!("attachment; filename=\"{}\"", name.replace(|c: char| !c.is_ascii() || c == '"', "_"));
+            h.insert(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/octet-stream"),
+            );
+            let disp = format!(
+                "attachment; filename=\"{}\"",
+                name.replace(|c: char| !c.is_ascii() || c == '"', "_")
+            );
             if let Ok(v) = HeaderValue::from_str(&disp) {
                 h.insert(header::CONTENT_DISPOSITION, v);
             }

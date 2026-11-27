@@ -206,6 +206,8 @@ pub fn lookup(key: &str) -> Option<(&'static str, &'static str)> {
         "task.file" => ("Fayl", "File"),
         "task.file_hint" => ("PDF, şəkil, ZIP, ofis faylı; maksimum", "PDF, image, ZIP, office file; at most"),
         "task.upload" => ("Faylı yüklə", "Upload file"),
+        "task.waiting_review" => ("Təhvil verilib, mentor yoxlaması gözlənilir.", "Handed in, waiting for a mentor review."),
+        "task.accepted_note" => ("İş qəbul olunub.", "The work is accepted."),
         "task.no_submit" => ("Bu tapşırıq indi təhvil gözləmir.", "This task does not take hand-ins right now."),
         "task.staff_view" => ("İşləri yoxlama bölməsində görəcəksiniz.", "You will find hand-ins in the review section."),
         "task.history" => ("Təhvil və rəy tarixçəsi", "Hand-ins and feedback"),
@@ -456,9 +458,10 @@ mod tests {
     #[test]
     fn all_static_keys_translated() {
         let groups = [
-            "common", "nav", "nf", "land", "login", "join", "role", "st", "home", "act", "map", "module", "item", "check",
-            "tasks", "task", "assign", "sk", "rank", "profile", "badge", "settings", "team", "gate", "review", "dash", "risk",
-            "prog", "kind", "editor", "tadmin", "people", "root", "err", "foot",
+            "common", "nav", "nf", "land", "login", "join", "role", "st", "home", "act", "map",
+            "module", "item", "check", "tasks", "task", "assign", "sk", "rank", "profile", "badge",
+            "settings", "team", "gate", "review", "dash", "risk", "prog", "kind", "editor",
+            "tadmin", "people", "root", "err", "foot",
         ];
         let mut missing = Vec::new();
         for src in SOURCES {
@@ -466,7 +469,9 @@ mod tests {
                 if let Some((g, rest)) = part.split_once('.') {
                     if groups.contains(&g)
                         && !rest.is_empty()
-                        && rest.chars().all(|c| c.is_ascii_lowercase() || c == '_' || c.is_ascii_digit())
+                        && rest
+                            .chars()
+                            .all(|c| c.is_ascii_lowercase() || c == '_' || c.is_ascii_digit())
                         && lookup(part).is_none()
                     {
                         missing.push(part.to_string());
@@ -479,7 +484,18 @@ mod tests {
 
     #[test]
     fn dynamic_keys_translated() {
-        for s in ["assigned", "in_progress", "submitted", "accepted", "revise", "overdue", "done", "open", "pending", "locked"] {
+        for s in [
+            "assigned",
+            "in_progress",
+            "submitted",
+            "accepted",
+            "revise",
+            "overdue",
+            "done",
+            "open",
+            "pending",
+            "locked",
+        ] {
             assert!(lookup(&format!("st.{s}")).is_some(), "st.{s}");
         }
         for r in ["participant", "mentor", "coordinator", "root"] {
@@ -489,9 +505,23 @@ mod tests {
             assert!(lookup(&format!("gate.{g}")).is_some());
         }
         for a in [
-            "module_done", "module_saved", "quiz_failed", "practical_sent", "practical_ok", "practical_back", "task_created",
-            "task_started", "submitted", "review_accepted", "review_revise", "gate_approved", "team_created", "program_created",
-            "weights_changed", "org_created", "joined",
+            "module_done",
+            "module_saved",
+            "quiz_failed",
+            "practical_sent",
+            "practical_ok",
+            "practical_back",
+            "task_created",
+            "task_started",
+            "submitted",
+            "review_accepted",
+            "review_revise",
+            "gate_approved",
+            "team_created",
+            "program_created",
+            "weights_changed",
+            "org_created",
+            "joined",
         ] {
             assert!(lookup(&format!("act.{a}")).is_some(), "act.{a}");
         }
@@ -513,8 +543,12 @@ mod tests {
         ];
         for src in srcs {
             for part in src.split('"').skip(1).step_by(2) {
-                if (part.starts_with("err.") || part.starts_with("badge.") || part.starts_with("risk."))
-                    && part.chars().all(|c| c.is_ascii_lowercase() || c == '_' || c == '.')
+                if (part.starts_with("err.")
+                    || part.starts_with("badge.")
+                    || part.starts_with("risk."))
+                    && part
+                        .chars()
+                        .all(|c| c.is_ascii_lowercase() || c == '_' || c == '.')
                 {
                     assert!(lookup(part).is_some(), "missing {part}");
                 }
@@ -527,7 +561,9 @@ mod tests {
     fn copy_rules() {
         let src = include_str!("i18n.rs");
         let table = src.split("#[cfg(test)]").next().unwrap();
-        for bad in ['\u{2014}', '\u{2013}', '\u{201C}', '\u{201D}', '\u{2018}', '\u{2019}', '\u{00B7}'] {
+        for bad in [
+            '\u{2014}', '\u{2013}', '\u{201C}', '\u{201D}', '\u{2018}', '\u{2019}', '\u{00B7}',
+        ] {
             assert!(!table.contains(bad), "forbidden char {bad:?}");
         }
     }

@@ -53,9 +53,13 @@ pub fn map_svg(d: &MapData, labels: &HashMap<String, String>, xp_label: &str) ->
     let max_y = d.modules.iter().map(|m| m.y).max().unwrap_or(0);
     let w = PAD * 2 + max_x * CELL_W + NODE_W;
     let h = PAD * 2 + max_y * CELL_H + NODE_H;
-    let pos: HashMap<i64, (i32, i32)> =
-        d.modules.iter().map(|m| (m.id, (PAD + m.x * CELL_W, PAD + m.y * CELL_H))).collect();
-    let track_idx: HashMap<i64, String> = d.tracks.iter().map(|t| (t.id, t.color.clone())).collect();
+    let pos: HashMap<i64, (i32, i32)> = d
+        .modules
+        .iter()
+        .map(|m| (m.id, (PAD + m.x * CELL_W, PAD + m.y * CELL_H)))
+        .collect();
+    let track_idx: HashMap<i64, String> =
+        d.tracks.iter().map(|t| (t.id, t.color.clone())).collect();
     let mut s = String::new();
     let _ = write!(
         s,
@@ -88,12 +92,23 @@ pub fn map_svg(d: &MapData, labels: &HashMap<String, String>, xp_label: &str) ->
     for m in &d.modules {
         let (x, y) = pos[&m.id];
         let (l1, l2) = wrap2(&m.title, 20);
-        let color = track_idx.get(&m.track_id).cloned().unwrap_or_else(|| "a".into());
-        let state_label = labels.get(&m.state).cloned().unwrap_or_else(|| m.state.clone());
+        let color = track_idx
+            .get(&m.track_id)
+            .cloned()
+            .unwrap_or_else(|| "a".into());
+        let state_label = labels
+            .get(&m.state)
+            .cloned()
+            .unwrap_or_else(|| m.state.clone());
         let title = format!("{}: {}, {} {}", m.title, state_label, m.xp, xp_label);
         let locked = m.state == "locked";
         if locked {
-            let _ = write!(s, r#"<g class="node st-{} tr-{}" transform="translate({x},{y})">"#, m.state, esc(&color));
+            let _ = write!(
+                s,
+                r#"<g class="node st-{} tr-{}" transform="translate({x},{y})">"#,
+                m.state,
+                esc(&color)
+            );
         } else {
             let _ = write!(
                 s,
@@ -104,15 +119,32 @@ pub fn map_svg(d: &MapData, labels: &HashMap<String, String>, xp_label: &str) ->
             );
         }
         let _ = write!(s, "<title>{}</title>", esc(&title));
-        let _ = write!(s, r#"<rect class="nbox" width="{NODE_W}" height="{NODE_H}" rx="10"/>"#);
-        let _ = write!(s, r#"<rect class="nbar" width="6" height="{NODE_H}" rx="3"/>"#);
+        let _ = write!(
+            s,
+            r#"<rect class="nbox" width="{NODE_W}" height="{NODE_H}" rx="10"/>"#
+        );
+        let _ = write!(
+            s,
+            r#"<rect class="nbar" width="6" height="{NODE_H}" rx="3"/>"#
+        );
         let two = l2.is_some();
         let ty = if two { 22 } else { 28 };
         let _ = write!(s, r#"<text class="nt" x="16" y="{ty}">{}</text>"#, esc(&l1));
         if let Some(l2) = l2 {
-            let _ = write!(s, r#"<text class="nt" x="16" y="{}">{}</text>"#, ty + 16, esc(&l2));
+            let _ = write!(
+                s,
+                r#"<text class="nt" x="16" y="{}">{}</text>"#,
+                ty + 16,
+                esc(&l2)
+            );
         }
-        let _ = write!(s, r#"<text class="nx" x="16" y="{}">{} {}</text>"#, if two { 56 } else { 48 }, m.xp, esc(xp_label));
+        let _ = write!(
+            s,
+            r#"<text class="nx" x="16" y="{}">{} {}</text>"#,
+            if two { 56 } else { 48 },
+            m.xp,
+            esc(xp_label)
+        );
         s.push_str(if locked { "</g>" } else { "</a>" });
     }
     s.push_str("</svg>");
@@ -139,12 +171,18 @@ pub fn radar_svg(skills: &[SkillScore]) -> String {
         (c + r * v * a.cos(), c + r * v * a.sin())
     };
     for ring in [0.25, 0.5, 0.75, 1.0] {
-        let pts: Vec<String> = (0..n).map(|i| pt(i, ring)).map(|(x, y)| format!("{x:.1},{y:.1}")).collect();
+        let pts: Vec<String> = (0..n)
+            .map(|i| pt(i, ring))
+            .map(|(x, y)| format!("{x:.1},{y:.1}"))
+            .collect();
         let _ = write!(s, r#"<polygon class="ring" points="{}"/>"#, pts.join(" "));
     }
     for i in 0..n {
         let (x, y) = pt(i, 1.0);
-        let _ = write!(s, r#"<line class="axis" x1="{c}" y1="{c}" x2="{x:.1}" y2="{y:.1}"/>"#);
+        let _ = write!(
+            s,
+            r#"<line class="axis" x1="{c}" y1="{c}" x2="{x:.1}" y2="{y:.1}"/>"#
+        );
     }
     let pts: Vec<String> = skills
         .iter()
@@ -155,7 +193,13 @@ pub fn radar_svg(skills: &[SkillScore]) -> String {
     let _ = write!(s, r#"<polygon class="area" points="{}"/>"#, pts.join(" "));
     for (i, k) in skills.iter().enumerate() {
         let (x, y) = pt(i, 1.22);
-        let anchor = if (x - c).abs() < 5.0 { "middle" } else if x > c { "start" } else { "end" };
+        let anchor = if (x - c).abs() < 5.0 {
+            "middle"
+        } else if x > c {
+            "start"
+        } else {
+            "end"
+        };
         let _ = write!(
             s,
             r#"<text class="lbl" x="{x:.1}" y="{:.1}" text-anchor="{anchor}">{} {:.0}</text>"#,
@@ -175,7 +219,10 @@ mod tests {
 
     #[test]
     fn escaping() {
-        assert_eq!(esc("<a href=\"x\">&'"), "&lt;a href=&quot;x&quot;&gt;&amp;&#39;");
+        assert_eq!(
+            esc("<a href=\"x\">&'"),
+            "&lt;a href=&quot;x&quot;&gt;&amp;&#39;"
+        );
     }
 
     #[test]
@@ -199,7 +246,12 @@ mod tests {
             check_kind: "none".into(),
         };
         let d = MapData {
-            tracks: vec![TrackDto { id: 1, name: "T".into(), color: "a".into(), position: 0 }],
+            tracks: vec![TrackDto {
+                id: 1,
+                name: "T".into(),
+                color: "a".into(),
+                position: 0,
+            }],
             modules: vec![m(1, "done", 0), m(2, "locked", 1)],
             edges: vec![(2, 1)],
             personal: true,
@@ -216,8 +268,12 @@ mod tests {
 
     #[test]
     fn radar_points() {
-        let sk: Vec<SkillScore> =
-            (0..6).map(|i| SkillScore { name: format!("S{i}"), value: 50.0 }).collect();
+        let sk: Vec<SkillScore> = (0..6)
+            .map(|i| SkillScore {
+                name: format!("S{i}"),
+                value: 50.0,
+            })
+            .collect();
         let s = radar_svg(&sk);
         assert_eq!(s.matches("<polygon").count(), 5);
         assert!(s.contains("S5 50"));

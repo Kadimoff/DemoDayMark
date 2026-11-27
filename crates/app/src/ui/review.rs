@@ -121,9 +121,18 @@ pub fn QueueView() -> impl IntoView {
 pub fn ReviewView() -> impl IntoView {
     let l = use_lang();
     let params = use_params_map();
-    let sid = move || params.read().get("id").and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
+    let sid = move || {
+        params
+            .read()
+            .get("id")
+            .and_then(|s| s.parse::<i64>().ok())
+            .unwrap_or(0)
+    };
     let act = ServerAction::<SubmitReview>::new();
-    let data = Resource::new(move || (sid(), act.version().get()), |(id, _)| get_review(id));
+    let data = Resource::new(
+        move || (sid(), act.version().get()),
+        |(id, _)| get_review(id),
+    );
     view! {
         <AppFrame>
             <Suspense fallback=|| view! { <Loading /> }>
@@ -148,9 +157,17 @@ fn review_body(l: Lang, r: ReviewPage, act: ServerAction<SubmitReview>) -> impl 
             .get_untracked()
             .into_iter()
             .filter(|(_, v)| *v >= 0)
-            .map(|(criterion_id, score)| ScoreInput { criterion_id, score })
+            .map(|(criterion_id, score)| ScoreInput {
+                criterion_id,
+                score,
+            })
             .collect();
-        act.dispatch(SubmitReview { submission_id, scores: s, comment: comment.get_untracked(), accept });
+        act.dispatch(SubmitReview {
+            submission_id,
+            scores: s,
+            comment: comment.get_untracked(),
+            accept,
+        });
     };
     view! {
         <p class="crumbs"><a href="/review">{t(l, "review.title")}</a></p>

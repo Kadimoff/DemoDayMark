@@ -21,7 +21,12 @@ pub struct Weights {
 
 impl Default for Weights {
     fn default() -> Self {
-        Weights { module_xp: 0.4, task_quality: 0.45, on_time: 0.15, demoday: 0.0 }
+        Weights {
+            module_xp: 0.4,
+            task_quality: 0.45,
+            on_time: 0.15,
+            demoday: 0.0,
+        }
     }
 }
 
@@ -108,7 +113,11 @@ pub fn score(input: &Input, weights: Weights, now: i64) -> Breakdown {
     let mut hits = 0;
     let mut on_time_n = 0;
     for t in &input.tasks {
-        let tw = if t.weight.is_finite() && t.weight > 0.0 { t.weight } else { 0.0 };
+        let tw = if t.weight.is_finite() && t.weight > 0.0 {
+            t.weight
+        } else {
+            0.0
+        };
         let overdue_missing = t.submitted_at.is_none() && matches!(t.due_at, Some(d) if now > d);
         if let Some(q) = t.quality {
             q_num += tw * clamp01(q);
@@ -130,7 +139,11 @@ pub fn score(input: &Input, weights: Weights, now: i64) -> Breakdown {
         }
     }
     let quality = if q_den > 0.0 { q_num / q_den } else { 0.0 };
-    let on_time = if on_time_n > 0 { hits as f64 / on_time_n as f64 } else { 0.0 };
+    let on_time = if on_time_n > 0 {
+        hits as f64 / on_time_n as f64
+    } else {
+        0.0
+    };
     let demoday = clamp01(input.demoday.unwrap_or(0.0));
 
     let xp_pts = 100.0 * w.module_xp * xp_ratio;
@@ -195,7 +208,12 @@ pub fn rank<K: Clone>(mut entries: Vec<Entry<K>>) -> Vec<Ranked<K>> {
             }
             _ => i + 1,
         };
-        out.push(Ranked { place, key: e.key, name: e.name, breakdown: e.breakdown });
+        out.push(Ranked {
+            place,
+            key: e.key,
+            name: e.name,
+            breakdown: e.breakdown,
+        });
     }
     out
 }
@@ -207,15 +225,32 @@ mod tests {
     const NOW: i64 = 1_000;
 
     fn t(weight: f64, quality: Option<f64>, due: Option<i64>, sub: Option<i64>) -> TaskOutcome {
-        TaskOutcome { weight, quality, due_at: due, submitted_at: sub }
+        TaskOutcome {
+            weight,
+            quality,
+            due_at: due,
+            submitted_at: sub,
+        }
     }
 
     #[test]
     fn weights_normalize() {
-        let w = Weights { module_xp: 2.0, task_quality: 2.0, on_time: 0.0, demoday: 0.0 }.normalized();
+        let w = Weights {
+            module_xp: 2.0,
+            task_quality: 2.0,
+            on_time: 0.0,
+            demoday: 0.0,
+        }
+        .normalized();
         assert!((w.module_xp - 0.5).abs() < 1e-9);
         assert!((w.task_quality - 0.5).abs() < 1e-9);
-        let w = Weights { module_xp: -1.0, task_quality: 0.0, on_time: 0.0, demoday: f64::NAN }.normalized();
+        let w = Weights {
+            module_xp: -1.0,
+            task_quality: 0.0,
+            on_time: 0.0,
+            demoday: f64::NAN,
+        }
+        .normalized();
         assert_eq!(w, Weights::default().normalized());
         let d = Weights::default().normalized();
         assert!((d.module_xp + d.task_quality + d.on_time + d.demoday - 1.0).abs() < 1e-9);
@@ -270,7 +305,10 @@ mod tests {
         let i = Input {
             xp_earned: 0,
             xp_total: 100,
-            tasks: vec![t(1.0, Some(1.0), Some(10), Some(5)), t(1.0, None, Some(10), None)],
+            tasks: vec![
+                t(1.0, Some(1.0), Some(10), Some(5)),
+                t(1.0, None, Some(10), None),
+            ],
             demoday: None,
         };
         let b = score(&i, Weights::default(), NOW);
@@ -280,15 +318,26 @@ mod tests {
 
     #[test]
     fn task_without_due_is_on_time() {
-        let i = Input { tasks: vec![t(1.0, None, None, Some(5_000))], ..Default::default() };
+        let i = Input {
+            tasks: vec![t(1.0, None, None, Some(5_000))],
+            ..Default::default()
+        };
         let b = score(&i, Weights::default(), NOW);
         assert_eq!((b.on_time_hits, b.on_time_n), (1, 1));
     }
 
     #[test]
     fn demoday_weight_applies() {
-        let w = Weights { module_xp: 0.0, task_quality: 0.0, on_time: 0.0, demoday: 1.0 };
-        let i = Input { demoday: Some(0.75), ..Default::default() };
+        let w = Weights {
+            module_xp: 0.0,
+            task_quality: 0.0,
+            on_time: 0.0,
+            demoday: 1.0,
+        };
+        let i = Input {
+            demoday: Some(0.75),
+            ..Default::default()
+        };
         assert!((score(&i, w, NOW).score - 75.0).abs() < 1e-9);
     }
 
@@ -297,7 +346,11 @@ mod tests {
         let mk = |name: &str, s: f64, xp: i64| Entry {
             key: name.to_string(),
             name: name.to_string(),
-            breakdown: Breakdown { score: s, xp_earned: xp, ..Default::default() },
+            breakdown: Breakdown {
+                score: s,
+                xp_earned: xp,
+                ..Default::default()
+            },
         };
         let r = rank(vec![
             mk("Cavid", 50.0, 100),

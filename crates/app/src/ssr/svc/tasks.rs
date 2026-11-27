@@ -11,37 +11,68 @@ use sqlx::PgPool;
 use std::collections::HashMap;
 
 pub const MAX_UPLOAD_MB: u64 = 10;
-pub const ALLOWED_EXT: &[&str] = &["pdf", "png", "jpg", "jpeg", "zip", "pptx", "docx", "xlsx", "txt", "md"];
+pub const ALLOWED_EXT: &[&str] = &[
+    "pdf", "png", "jpg", "jpeg", "zip", "pptx", "docx", "xlsx", "txt", "md",
+];
 
 pub async fn my_tasks(pool: &PgPool, ctx: &AuthCtx) -> AppResult<Vec<TaskRow>> {
     let f = Facts::load(pool, ctx.program()?).await?;
-    let mut rows: Vec<TaskRow> =
-        f.tasks_for_user(ctx.user_id).into_iter().map(|(t, o)| task_row(&f, t, o)).collect();
+    let mut rows: Vec<TaskRow> = f
+        .tasks_for_user(ctx.user_id)
+        .into_iter()
+        .map(|(t, o)| task_row(&f, t, o))
+        .collect();
     rows.sort_by_key(|r| (r.status == "accepted", r.due_ts.unwrap_or(i64::MAX)));
     Ok(rows)
 }
 
 /// Load the task and the caller's owner key (participants only).
-pub async fn task_for_participant(pool: &PgPool, ctx: &AuthCtx, task_id: i64) -> AppResult<(Facts, TaskFact, Owner)> {
+pub async fn task_for_participant(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    task_id: i64,
+) -> AppResult<(Facts, TaskFact, Owner)> {
     let f = Facts::load(pool, ctx.program()?).await?;
-    let t = f.tasks.iter().find(|t| t.id == task_id).cloned().ok_or(AppError::NotFound)?;
-    let o = f.owner_for_user(&t, ctx.user_id).ok_or(AppError::NotFound)?;
+    let t = f
+        .tasks
+        .iter()
+        .find(|t| t.id == task_id)
+        .cloned()
+        .ok_or(AppError::NotFound)?;
+    let o = f
+        .owner_for_user(&t, ctx.user_id)
+        .ok_or(AppError::NotFound)?;
     Ok((f, t, o))
 }
 
 pub async fn criteria(pool: &PgPool, rubric_id: Option<i64>) -> AppResult<Vec<CriterionDto>> {
-    let Some(r) = rubric_id else { return Ok(vec![]) };
+    let Some(r) = rubric_id else {
+        return Ok(vec![]);
+    };
     let rows: Vec<(i64, String, i32, f64)> = sqlx::query_as(
         "select id, title, max_score, weight from rubric_criteria where rubric_id = $1 order by position, id",
     )
     .bind(r)
     .fetch_all(pool)
     .await?;
-    Ok(rows.into_iter().map(|(id, title, max_score, weight)| CriterionDto { id, title, max_score, weight }).collect())
+    Ok(rows
+        .into_iter()
+        .map(|(id, title, max_score, weight)| CriterionDto {
+            id,
+            title,
+            max_score,
+            weight,
+        })
+        .collect())
 }
 
 /// Submissions of one owner for a task, newest first, each with its reviews.
-pub async fn submissions_of(pool: &PgPool, task_id: i64, owner: Owner, crit: &[CriterionDto]) -> AppResult<Vec<SubmissionDto>> {
+pub async fn submissions_of(
+    pool: &PgPool,
+    task_id: i64,
+    owner: Owner,
+    crit: &[CriterionDto],
+) -> AppResult<Vec<SubmissionDto>> {
     let (team, user) = owner.binds();
     let rows: Vec<(i64, i32, String, DateTime<Utc>, Option<DateTime<Utc>>, Option<String>, Option<String>, Option<String>, Option<i64>)> =
         sqlx::query_as(
@@ -59,22 +90,28 @@ pub async fn submissions_of(pool: &PgPool, task_id: i64, owner: Owner, crit: &[C
     let mut reviews = reviews_for(pool, &ids, crit).await?;
     Ok(rows
         .into_iter()
-        .map(|(id, version, by, at, due, link, body, file_name, file_size)| SubmissionDto {
-            id,
-            version,
-            by,
-            at: fmt_ts(at),
-            late: domain::task::is_late(due.map(|d| d.timestamp()), at.timestamp()),
-            link,
-            body,
-            file_name,
-            file_size,
-            reviews: reviews.remove(&id).unwrap_or_default(),
-        })
+        .map(
+            |(id, version, by, at, due, link, body, file_name, file_size)| SubmissionDto {
+                id,
+                version,
+                by,
+                at: fmt_ts(at),
+                late: domain::task::is_late(due.map(|d| d.timestamp()), at.timestamp()),
+                link,
+                body,
+                file_name,
+                file_size,
+                reviews: reviews.remove(&id).unwrap_or_default(),
+            },
+        )
         .collect())
 }
 
-pub async fn reviews_for(pool: &PgPool, submission_ids: &[i64], crit: &[CriterionDto]) -> AppResult<HashMap<i64, Vec<ReviewDto>>> {
+pub async fn reviews_for(
+    pool: &PgPool,
+    submission_ids: &[i64],
+    crit: &[CriterionDto],
+) -> AppResult<HashMap<i64, Vec<ReviewDto>>> {
     let rows: Vec<(i64, String, DateTime<Utc>, String, Option<f64>, String, serde_json::Value)> = sqlx::query_as(
         "select r.submission_id, u.full_name, r.created_at, r.decision, r.total, r.comment, r.scores
            from reviews r join users u on u.id = r.reviewer_id where r.submission_id = any($1)
@@ -88,10 +125,20 @@ pub async fn reviews_for(pool: &PgPool, submission_ids: &[i64], crit: &[Criterio
         let scores = crit
             .iter()
             .filter_map(|c| {
-                scores.get(c.id.to_string()).and_then(|v| v.as_i64()).map(|s| (c.title.clone(), s as i32, c.max_score))
+                scores
+                    .get(c.id.to_string())
+                    .and_then(|v| v.as_i64())
+                    .map(|s| (c.title.clone(), s as i32, c.max_score))
             })
             .collect();
-        out.entry(sid).or_default().push(ReviewDto { reviewer, at: fmt_ts(at), decision, total, comment, scores });
+        out.entry(sid).or_default().push(ReviewDto {
+            reviewer,
+            at: fmt_ts(at),
+            decision,
+            total,
+            comment,
+            scores,
+        });
     }
     Ok(out)
 }
@@ -150,14 +197,18 @@ pub async fn task_page(pool: &PgPool, ctx: &AuthCtx, task_id: i64) -> AppResult<
     // mentors: only tasks that concern their teams
     if ctx.is_mentor() {
         let teams = mentor_team_ids(pool, p, ctx.user_id).await?;
-        let (tid, uid): (Option<i64>, Option<i64>) = sqlx::query_as("select team_id, user_id from tasks where id = $1")
-            .bind(task_id)
-            .fetch_one(pool)
-            .await?;
+        let (tid, uid): (Option<i64>, Option<i64>) =
+            sqlx::query_as("select team_id, user_id from tasks where id = $1")
+                .bind(task_id)
+                .fetch_one(pool)
+                .await?;
         let visible = match kind.as_str() {
             "team" => tid.map(|t| teams.contains(&t)).unwrap_or(false),
             "user" => match uid {
-                Some(u) => super::team_of(pool, p, u).await?.map(|t| teams.contains(&t.0)).unwrap_or(false),
+                Some(u) => super::team_of(pool, p, u)
+                    .await?
+                    .map(|t| teams.contains(&t.0))
+                    .unwrap_or(false),
                 None => false,
             },
             _ => true,
@@ -223,7 +274,11 @@ pub fn allowed_extension(file_name: &str) -> Option<String> {
 }
 
 /// Check that the caller may hand in now; returns the owner and next version.
-pub async fn prepare_submission(pool: &PgPool, ctx: &AuthCtx, task_id: i64) -> AppResult<(Owner, i32, String, String)> {
+pub async fn prepare_submission(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    task_id: i64,
+) -> AppResult<(Owner, i32, String, String)> {
     if !ctx.is_participant() {
         return Err(AppError::Forbidden);
     }
@@ -296,7 +351,11 @@ pub async fn create_submission(
 }
 
 /// May the caller see this submission? Returns (task_id, owner).
-pub async fn submission_access(pool: &PgPool, ctx: &AuthCtx, submission_id: i64) -> AppResult<(i64, Owner)> {
+pub async fn submission_access(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    submission_id: i64,
+) -> AppResult<(i64, Owner)> {
     let p = ctx.program()?;
     let (task_id, team, user): (i64, Option<i64>, Option<i64>) = sqlx::query_as(
         "select s.task_id, s.owner_team_id, s.owner_user_id from submissions s join tasks t on t.id = s.task_id
@@ -330,7 +389,11 @@ pub async fn submission_access(pool: &PgPool, ctx: &AuthCtx, submission_id: i64)
 }
 
 /// File of a submission for download: (path, name, mime).
-pub async fn submission_file(pool: &PgPool, ctx: &AuthCtx, submission_id: i64) -> AppResult<(String, String, String)> {
+pub async fn submission_file(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    submission_id: i64,
+) -> AppResult<(String, String, String)> {
     submission_access(pool, ctx, submission_id).await?;
     let (path, name, mime): (Option<String>, Option<String>, Option<String>) =
         sqlx::query_as("select file_path, file_name, file_mime from submissions where id = $1")
@@ -338,7 +401,11 @@ pub async fn submission_file(pool: &PgPool, ctx: &AuthCtx, submission_id: i64) -
             .fetch_one(pool)
             .await?;
     match (path, name) {
-        (Some(p), Some(n)) => Ok((p, n, mime.unwrap_or_else(|| "application/octet-stream".into()))),
+        (Some(p), Some(n)) => Ok((
+            p,
+            n,
+            mime.unwrap_or_else(|| "application/octet-stream".into()),
+        )),
         _ => Err(AppError::NotFound),
     }
 }

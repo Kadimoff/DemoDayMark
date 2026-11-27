@@ -44,7 +44,12 @@ pub async fn login(pool: &PgPool, username: &str, password: &str) -> AppResult<(
     Ok((token, auth::home_for_role(&role).to_string()))
 }
 
-pub async fn change_password(pool: &PgPool, ctx: &AuthCtx, current: &str, new: &str) -> AppResult<()> {
+pub async fn change_password(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    current: &str,
+    new: &str,
+) -> AppResult<()> {
     validate_new_password(new)?;
     let (hash,): (String,) = sqlx::query_as("select password_hash from users where id = $1")
         .bind(ctx.user_id)
@@ -108,7 +113,11 @@ pub async fn switch_program(pool: &PgPool, ctx: &AuthCtx, program_id: i64) -> Ap
 }
 
 pub fn normalize_code(code: &str) -> String {
-    code.trim().to_uppercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect()
+    code.trim()
+        .to_uppercase()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect()
 }
 
 #[derive(sqlx::FromRow)]
@@ -140,14 +149,21 @@ async fn find_invite(pool: &PgPool, code: &str) -> AppResult<InviteRow> {
 
 pub async fn invite_info(pool: &PgPool, code: &str) -> AppResult<InviteInfo> {
     let i = find_invite(pool, code).await?;
-    Ok(InviteInfo { org_name: i.org_name, program_name: i.program_name, role: i.role, team: i.team })
+    Ok(InviteInfo {
+        org_name: i.org_name,
+        program_name: i.program_name,
+        role: i.role,
+        team: i.team,
+    })
 }
 
 pub fn valid_username(u: &str) -> AppResult<String> {
     let u = u.trim().to_lowercase();
     if u.len() < 3
         || u.len() > 40
-        || !u.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-')
+        || !u
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-')
     {
         return Err(AppError::Bad("err.bad_username"));
     }
@@ -246,7 +262,11 @@ pub async fn root_orgs(pool: &PgPool, ctx: &AuthCtx) -> AppResult<Vec<OrgRow>> {
             slug,
             name,
             active,
-            coordinators: coords.iter().filter(|c| c.0 == id).map(|c| c.1.clone()).collect(),
+            coordinators: coords
+                .iter()
+                .filter(|c| c.0 == id)
+                .map(|c| c.1.clone())
+                .collect(),
             programs,
             users,
         })
@@ -255,7 +275,12 @@ pub async fn root_orgs(pool: &PgPool, ctx: &AuthCtx) -> AppResult<Vec<OrgRow>> {
 
 pub fn valid_slug(s: &str) -> AppResult<String> {
     let s = s.trim().to_lowercase();
-    if s.len() < 2 || s.len() > 40 || !s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
+    if s.len() < 2
+        || s.len() > 40
+        || !s
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    {
         return Err(AppError::Bad("err.bad_slug"));
     }
     Ok(s)
@@ -278,11 +303,12 @@ pub async fn root_create_org(
     validate_new_password(coord_password)?;
     let hash = hash_password(coord_password)?;
     let mut tx = pool.begin().await?;
-    let (org,): (i64,) = sqlx::query_as("insert into orgs (slug, name) values ($1, $2) returning id")
-        .bind(&slug)
-        .bind(&name)
-        .fetch_one(&mut *tx)
-        .await?;
+    let (org,): (i64,) =
+        sqlx::query_as("insert into orgs (slug, name) values ($1, $2) returning id")
+            .bind(&slug)
+            .bind(&name)
+            .fetch_one(&mut *tx)
+            .await?;
     sqlx::query(
         "insert into users (org_id, username, full_name, password_hash, role) values ($1, $2, $3, $4, 'coordinator')",
     )
@@ -301,7 +327,12 @@ pub async fn root_create_org(
     Ok(org)
 }
 
-pub async fn root_set_org_active(pool: &PgPool, ctx: &AuthCtx, org_id: i64, active: bool) -> AppResult<()> {
+pub async fn root_set_org_active(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    org_id: i64,
+    active: bool,
+) -> AppResult<()> {
     ctx.require_root()?;
     let r = sqlx::query("update orgs set active = $1 where id = $2")
         .bind(active)
@@ -312,10 +343,12 @@ pub async fn root_set_org_active(pool: &PgPool, ctx: &AuthCtx, org_id: i64, acti
         return Err(AppError::NotFound);
     }
     if !active {
-        sqlx::query("delete from sessions where user_id in (select id from users where org_id = $1)")
-            .bind(org_id)
-            .execute(pool)
-            .await?;
+        sqlx::query(
+            "delete from sessions where user_id in (select id from users where org_id = $1)",
+        )
+        .bind(org_id)
+        .execute(pool)
+        .await?;
     }
     Ok(())
 }
@@ -323,10 +356,11 @@ pub async fn root_set_org_active(pool: &PgPool, ctx: &AuthCtx, org_id: i64, acti
 /// Create or update the root account (idempotent; used at startup from env).
 pub async fn ensure_root(pool: &PgPool, username: &str, password: &str) -> AppResult<()> {
     let username = valid_username(username)?;
-    let exists: Option<(i64,)> = sqlx::query_as("select id from users where username = $1 and is_root")
-        .bind(&username)
-        .fetch_optional(pool)
-        .await?;
+    let exists: Option<(i64,)> =
+        sqlx::query_as("select id from users where username = $1 and is_root")
+            .bind(&username)
+            .fetch_optional(pool)
+            .await?;
     if exists.is_none() {
         sqlx::query(
             "insert into users (org_id, username, full_name, password_hash, role, is_root)

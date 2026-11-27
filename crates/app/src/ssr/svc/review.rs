@@ -14,10 +14,11 @@ use sqlx::PgPool;
 async fn review_teams(pool: &PgPool, ctx: &AuthCtx) -> AppResult<Vec<(i64, String)>> {
     ctx.require_reviewer()?;
     let p = ctx.program()?;
-    let all: Vec<(i64, String)> = sqlx::query_as("select id, name from teams where program_id = $1 order by name")
-        .bind(p)
-        .fetch_all(pool)
-        .await?;
+    let all: Vec<(i64, String)> =
+        sqlx::query_as("select id, name from teams where program_id = $1 order by name")
+            .bind(p)
+            .fetch_all(pool)
+            .await?;
     if ctx.is_coordinator() {
         return Ok(all);
     }
@@ -90,21 +91,27 @@ pub async fn review_queue(pool: &PgPool, ctx: &AuthCtx) -> AppResult<ReviewQueue
         done,
         practicals: practicals
             .into_iter()
-            .map(|(user_id, user_name, module_id, module_title, text, url, at)| PracticalItem {
-                user_id,
-                user_name,
-                module_id,
-                module_title,
-                text: text.unwrap_or_default(),
-                url,
-                at: fmt_ts(at),
-            })
+            .map(
+                |(user_id, user_name, module_id, module_title, text, url, at)| PracticalItem {
+                    user_id,
+                    user_name,
+                    module_id,
+                    module_title,
+                    text: text.unwrap_or_default(),
+                    url,
+                    at: fmt_ts(at),
+                },
+            )
             .collect(),
         teams,
     })
 }
 
-pub async fn review_page(pool: &PgPool, ctx: &AuthCtx, submission_id: i64) -> AppResult<ReviewPage> {
+pub async fn review_page(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    submission_id: i64,
+) -> AppResult<ReviewPage> {
     ctx.require_reviewer()?;
     let (task_id, owner) = submission_access(pool, ctx, submission_id).await?;
     let (title, desc, rubric_id): (String, String, Option<i64>) =
@@ -114,11 +121,24 @@ pub async fn review_page(pool: &PgPool, ctx: &AuthCtx, submission_id: i64) -> Ap
             .await?;
     let crit = criteria(pool, rubric_id).await?;
     let mut history = submissions_of(pool, task_id, owner, &crit).await?;
-    let pos = history.iter().position(|s| s.id == submission_id).ok_or(AppError::NotFound)?;
+    let pos = history
+        .iter()
+        .position(|s| s.id == submission_id)
+        .ok_or(AppError::NotFound)?;
     let submission = history.remove(pos);
     let owner_name: (String,) = match owner {
-        Owner::Team(t) => sqlx::query_as("select name from teams where id = $1").bind(t).fetch_one(pool).await?,
-        Owner::User(u) => sqlx::query_as("select full_name from users where id = $1").bind(u).fetch_one(pool).await?,
+        Owner::Team(t) => {
+            sqlx::query_as("select name from teams where id = $1")
+                .bind(t)
+                .fetch_one(pool)
+                .await?
+        }
+        Owner::User(u) => {
+            sqlx::query_as("select full_name from users where id = $1")
+                .bind(u)
+                .fetch_one(pool)
+                .await?
+        }
     };
     let latest = history.iter().all(|s| s.version < submission.version);
     let can_review = latest && submission.reviews.is_empty() && !ctx.program_archived;
@@ -146,13 +166,28 @@ pub async fn submit_review(
     ctx.program_w()?;
     let page = review_page(pool, ctx, submission_id).await?;
     // status machine: only a submitted (unreviewed, latest) version can be reviewed
-    let status = if page.can_review { TaskStatus::Submitted } else { TaskStatus::Accepted };
-    let action = if accept { TaskAction::Accept } else { TaskAction::RequestRevision };
+    let status = if page.can_review {
+        TaskStatus::Submitted
+    } else {
+        TaskStatus::Accepted
+    };
+    let action = if accept {
+        TaskAction::Accept
+    } else {
+        TaskAction::RequestRevision
+    };
     if status.apply(action).is_none() {
         return Err(AppError::Bad("err.bad_transition"));
     }
-    let crit: Vec<Criterion> =
-        page.criteria.iter().map(|c| Criterion { id: c.id, max_score: c.max_score, weight: c.weight }).collect();
+    let crit: Vec<Criterion> = page
+        .criteria
+        .iter()
+        .map(|c| Criterion {
+            id: c.id,
+            max_score: c.max_score,
+            weight: c.weight,
+        })
+        .collect();
     let pairs: Vec<(i64, i32)> = scores.iter().map(|s| (s.criterion_id, s.score)).collect();
     let total = if crit.is_empty() {
         None
@@ -168,8 +203,10 @@ pub async fn submit_review(
     if !accept && comment.is_empty() {
         return Err(AppError::Bad("err.comment_required"));
     }
-    let json: serde_json::Map<String, serde_json::Value> =
-        pairs.iter().map(|(c, s)| (c.to_string(), serde_json::Value::from(*s))).collect();
+    let json: serde_json::Map<String, serde_json::Value> = pairs
+        .iter()
+        .map(|(c, s)| (c.to_string(), serde_json::Value::from(*s)))
+        .collect();
     sqlx::query(
         "insert into reviews (submission_id, reviewer_id, scores, total, comment, decision) values ($1, $2, $3, $4, $5, $6)",
     )
@@ -184,14 +221,24 @@ pub async fn submit_review(
     log_activity(
         pool,
         ctx,
-        if accept { "review_accepted" } else { "review_revise" },
+        if accept {
+            "review_accepted"
+        } else {
+            "review_revise"
+        },
         &format!("{}: {}", page.task_title, page.owner),
     )
     .await;
     Ok(())
 }
 
-pub async fn verify_practical(pool: &PgPool, ctx: &AuthCtx, user_id: i64, module_id: i64, approve: bool) -> AppResult<()> {
+pub async fn verify_practical(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    user_id: i64,
+    module_id: i64,
+    approve: bool,
+) -> AppResult<()> {
     ctx.require_reviewer()?;
     ctx.program_w()?;
     let q = review_queue(pool, ctx).await?;
@@ -222,7 +269,11 @@ pub async fn verify_practical(pool: &PgPool, ctx: &AuthCtx, user_id: i64, module
     log_activity(
         pool,
         ctx,
-        if approve { "practical_ok" } else { "practical_back" },
+        if approve {
+            "practical_ok"
+        } else {
+            "practical_back"
+        },
         &format!("{}: {}", item.module_title, item.user_name),
     )
     .await;
@@ -231,5 +282,8 @@ pub async fn verify_practical(pool: &PgPool, ctx: &AuthCtx, user_id: i64, module
 
 /// Used by tests and the review page: reviews of one submission.
 pub async fn reviews_of(pool: &PgPool, submission_id: i64) -> AppResult<Vec<ReviewDto>> {
-    Ok(reviews_for(pool, &[submission_id], &[]).await?.remove(&submission_id).unwrap_or_default())
+    Ok(reviews_for(pool, &[submission_id], &[])
+        .await?
+        .remove(&submission_id)
+        .unwrap_or_default())
 }

@@ -24,11 +24,12 @@ pub const INACTIVE_DAYS: i64 = 7;
 pub async fn dashboard(pool: &PgPool, ctx: &AuthCtx) -> AppResult<Dashboard> {
     let p = coord(ctx)?;
     let f = Facts::load(pool, p).await?;
-    let (mentors,): (i64,) =
-        sqlx::query_as("select count(*) from program_members where program_id = $1 and role = 'mentor'")
-            .bind(p)
-            .fetch_one(pool)
-            .await?;
+    let (mentors,): (i64,) = sqlx::query_as(
+        "select count(*) from program_members where program_id = $1 and role = 'mentor'",
+    )
+    .bind(p)
+    .fetch_one(pool)
+    .await?;
     let mut waiting = 0i64;
     for s in f.subs.values() {
         if s.latest_id.is_some() && s.latest_decision.is_none() {
@@ -40,10 +41,18 @@ pub async fn dashboard(pool: &PgPool, ctx: &AuthCtx) -> AppResult<Dashboard> {
         let name = if kind == 0 {
             f.team_name(id).unwrap_or_default()
         } else {
-            f.participants.iter().find(|p| p.0 == id).map(|p| p.1.clone()).unwrap_or_default()
+            f.participants
+                .iter()
+                .find(|p| p.0 == id)
+                .map(|p| p.1.clone())
+                .unwrap_or_default()
         };
         at_risk.push(RiskRow {
-            kind: if kind == 0 { "team".into() } else { "user".into() },
+            kind: if kind == 0 {
+                "team".into()
+            } else {
+                "user".into()
+            },
             id,
             name,
             reason: "risk.overdue".into(),
@@ -72,7 +81,11 @@ pub async fn dashboard(pool: &PgPool, ctx: &AuthCtx) -> AppResult<Dashboard> {
         tasks: f.tasks.len() as i64,
         waiting_reviews: waiting,
         heat_modules: f.modules.iter().map(|m| (m.id, m.title.clone())).collect(),
-        heat_rows: f.teams.iter().map(|(id, n)| (*id, n.clone(), f.heat(*id))).collect(),
+        heat_rows: f
+            .teams
+            .iter()
+            .map(|(id, n)| (*id, n.clone(), f.heat(*id)))
+            .collect(),
         at_risk,
         recent: recent_activity(pool, p, None, 20).await?,
     })
@@ -83,20 +96,30 @@ pub async fn dashboard(pool: &PgPool, ctx: &AuthCtx) -> AppResult<Dashboard> {
 pub async fn programs(pool: &PgPool, ctx: &AuthCtx) -> AppResult<ProgramsData> {
     ctx.require_coordinator()?;
     let org = ctx.org()?;
-    let rows: Vec<(i64, String, String, Option<NaiveDate>, Option<NaiveDate>, String, serde_json::Value)> =
-        sqlx::query_as(
-            "select id, name, kind, starts_on, ends_on, status, weights from programs where org_id = $1
+    let rows: Vec<(
+        i64,
+        String,
+        String,
+        Option<NaiveDate>,
+        Option<NaiveDate>,
+        String,
+        serde_json::Value,
+    )> = sqlx::query_as(
+        "select id, name, kind, starts_on, ends_on, status, weights from programs where org_id = $1
               order by (status = 'active') desc, created_at desc, id desc",
-        )
-        .bind(org)
-        .fetch_all(pool)
-        .await?;
+    )
+    .bind(org)
+    .fetch_all(pool)
+    .await?;
     let weights = rows
         .iter()
         .find(|r| Some(r.0) == ctx.program_id)
         .and_then(|r| serde_json::from_value(r.6.clone()).ok())
         .unwrap_or_default();
-    let d = |x: Option<NaiveDate>| x.map(|d| d.format("%d.%m.%Y").to_string()).unwrap_or_default();
+    let d = |x: Option<NaiveDate>| {
+        x.map(|d| d.format("%d.%m.%Y").to_string())
+            .unwrap_or_default()
+    };
     Ok(ProgramsData {
         programs: rows
             .into_iter()
@@ -140,11 +163,13 @@ pub async fn create_program(
     .bind(pd(ends_on))
     .fetch_one(pool)
     .await?;
-    sqlx::query("insert into program_members (program_id, user_id, role) values ($1, $2, 'coordinator')")
-        .bind(id)
-        .bind(ctx.user_id)
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "insert into program_members (program_id, user_id, role) values ($1, $2, 'coordinator')",
+    )
+    .bind(id)
+    .bind(ctx.user_id)
+    .execute(pool)
+    .await?;
     // default skills so the map editor is usable right away
     for (i, (code, az, en)) in DEFAULT_SKILLS.iter().enumerate() {
         sqlx::query("insert into skills (program_id, code, name_az, name_en, position) values ($1, $2, $3, $4, $5)")
@@ -170,7 +195,12 @@ pub const DEFAULT_SKILLS: &[(&str, &str, &str)] = &[
     ("team", "Komanda işi", "Teamwork"),
 ];
 
-pub async fn set_program_status(pool: &PgPool, ctx: &AuthCtx, program_id: i64, archived: bool) -> AppResult<()> {
+pub async fn set_program_status(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    program_id: i64,
+    archived: bool,
+) -> AppResult<()> {
     ctx.require_coordinator()?;
     let r = sqlx::query("update programs set status = $1 where id = $2 and org_id = $3")
         .bind(if archived { "archived" } else { "active" })
@@ -207,11 +237,12 @@ pub async fn set_weights(pool: &PgPool, ctx: &AuthCtx, w: Weights) -> AppResult<
 
 pub async fn map_admin(pool: &PgPool, ctx: &AuthCtx) -> AppResult<MapAdmin> {
     let p = coord(ctx)?;
-    let skills: Vec<(i64, String, String, String)> =
-        sqlx::query_as("select id, code, name_az, name_en from skills where program_id = $1 order by position, id")
-            .bind(p)
-            .fetch_all(pool)
-            .await?;
+    let skills: Vec<(i64, String, String, String)> = sqlx::query_as(
+        "select id, code, name_az, name_en from skills where program_id = $1 order by position, id",
+    )
+    .bind(p)
+    .fetch_all(pool)
+    .await?;
     let tracks = super::learn::tracks(pool, p).await?;
     let mods: Vec<(i64, i64, String, String, String, i32, i32, i32, String)> = sqlx::query_as(
         "select m.id, m.track_id, t.name, m.title, m.summary, m.xp, m.pos_x, m.pos_y, m.check_kind
@@ -246,33 +277,47 @@ pub async fn map_admin(pool: &PgPool, ctx: &AuthCtx) -> AppResult<MapAdmin> {
     Ok(MapAdmin {
         skills: skills
             .into_iter()
-            .map(|(id, code, az, e)| SkillDto { id, code, name: if en { e } else { az } })
+            .map(|(id, code, az, e)| SkillDto {
+                id,
+                code,
+                name: if en { e } else { az },
+            })
             .collect(),
         tracks,
         modules: mods
             .into_iter()
-            .map(|(id, track_id, track, title, summary, xp, x, y, check_kind)| AdminModule {
-                id,
-                track_id,
-                track,
-                title,
-                summary,
-                xp,
-                x,
-                y,
-                check_kind,
-                prereqs: pre.iter().filter(|r| r.0 == id).map(|r| (r.1, r.2.clone())).collect(),
-                items: items
-                    .iter()
-                    .filter(|r| r.0 == id)
-                    .map(|r| AdminItem { id: r.1, kind: r.2.clone(), title: r.3.clone() })
-                    .collect(),
-                skill_weights: sw
-                    .iter()
-                    .filter(|r| r.0 == id)
-                    .map(|r| (r.1, if en { r.3.clone() } else { r.2.clone() }, r.4))
-                    .collect(),
-            })
+            .map(
+                |(id, track_id, track, title, summary, xp, x, y, check_kind)| AdminModule {
+                    id,
+                    track_id,
+                    track,
+                    title,
+                    summary,
+                    xp,
+                    x,
+                    y,
+                    check_kind,
+                    prereqs: pre
+                        .iter()
+                        .filter(|r| r.0 == id)
+                        .map(|r| (r.1, r.2.clone()))
+                        .collect(),
+                    items: items
+                        .iter()
+                        .filter(|r| r.0 == id)
+                        .map(|r| AdminItem {
+                            id: r.1,
+                            kind: r.2.clone(),
+                            title: r.3.clone(),
+                        })
+                        .collect(),
+                    skill_weights: sw
+                        .iter()
+                        .filter(|r| r.0 == id)
+                        .map(|r| (r.1, if en { r.3.clone() } else { r.2.clone() }, r.4))
+                        .collect(),
+                },
+            )
             .collect(),
     })
 }
@@ -293,20 +338,22 @@ pub async fn add_track(pool: &PgPool, ctx: &AuthCtx, name: &str) -> AppResult<i6
 }
 
 async fn track_in_program(pool: &PgPool, p: i64, track_id: i64) -> AppResult<()> {
-    let r: Option<(i64,)> = sqlx::query_as("select id from tracks where id = $1 and program_id = $2")
-        .bind(track_id)
-        .bind(p)
-        .fetch_optional(pool)
-        .await?;
+    let r: Option<(i64,)> =
+        sqlx::query_as("select id from tracks where id = $1 and program_id = $2")
+            .bind(track_id)
+            .bind(p)
+            .fetch_optional(pool)
+            .await?;
     r.map(|_| ()).ok_or(AppError::NotFound)
 }
 
 pub async fn module_in_program(pool: &PgPool, p: i64, module_id: i64) -> AppResult<()> {
-    let r: Option<(i64,)> = sqlx::query_as("select id from modules where id = $1 and program_id = $2")
-        .bind(module_id)
-        .bind(p)
-        .fetch_optional(pool)
-        .await?;
+    let r: Option<(i64,)> =
+        sqlx::query_as("select id from modules where id = $1 and program_id = $2")
+            .bind(module_id)
+            .bind(p)
+            .fetch_optional(pool)
+            .await?;
     r.map(|_| ()).ok_or(AppError::NotFound)
 }
 
@@ -374,7 +421,12 @@ pub async fn save_module(
     Ok(id)
 }
 
-pub async fn add_prereq(pool: &PgPool, ctx: &AuthCtx, module_id: i64, prereq_id: i64) -> AppResult<()> {
+pub async fn add_prereq(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    module_id: i64,
+    prereq_id: i64,
+) -> AppResult<()> {
     let p = coord_w(ctx)?;
     module_in_program(pool, p, module_id).await?;
     module_in_program(pool, p, prereq_id).await?;
@@ -387,15 +439,22 @@ pub async fn add_prereq(pool: &PgPool, ctx: &AuthCtx, module_id: i64, prereq_id:
     if domain::map::would_create_cycle(&edges, module_id, prereq_id) {
         return Err(AppError::Bad("err.cycle"));
     }
-    sqlx::query("insert into module_prereqs (module_id, prereq_id) values ($1, $2) on conflict do nothing")
-        .bind(module_id)
-        .bind(prereq_id)
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "insert into module_prereqs (module_id, prereq_id) values ($1, $2) on conflict do nothing",
+    )
+    .bind(module_id)
+    .bind(prereq_id)
+    .execute(pool)
+    .await?;
     Ok(())
 }
 
-pub async fn remove_prereq(pool: &PgPool, ctx: &AuthCtx, module_id: i64, prereq_id: i64) -> AppResult<()> {
+pub async fn remove_prereq(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    module_id: i64,
+    prereq_id: i64,
+) -> AppResult<()> {
     let p = coord_w(ctx)?;
     module_in_program(pool, p, module_id).await?;
     sqlx::query("delete from module_prereqs where module_id = $1 and prereq_id = $2")
@@ -408,6 +467,7 @@ pub async fn remove_prereq(pool: &PgPool, ctx: &AuthCtx, module_id: i64, prereq_
 
 /// Add an item. For quizzes `options` is one option per line and `answer` the
 /// 1-based number of the right option.
+#[allow(clippy::too_many_arguments)]
 pub async fn add_item(
     pool: &PgPool,
     ctx: &AuthCtx,
@@ -431,7 +491,11 @@ pub async fn add_item(
         None => None,
     };
     let quiz = if kind == "quiz" {
-        let opts: Vec<String> = options.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
+        let opts: Vec<String> = options
+            .lines()
+            .map(|l| l.trim().to_string())
+            .filter(|l| !l.is_empty())
+            .collect();
         let a = answer.unwrap_or(0);
         if opts.len() < 2 || a == 0 || a > opts.len() {
             return Err(AppError::Bad("err.bad_quiz"));
@@ -471,14 +535,21 @@ pub async fn remove_item(pool: &PgPool, ctx: &AuthCtx, item_id: i64) -> AppResul
     Ok(())
 }
 
-pub async fn set_skill_weight(pool: &PgPool, ctx: &AuthCtx, module_id: i64, skill_id: i64, weight: f64) -> AppResult<()> {
+pub async fn set_skill_weight(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    module_id: i64,
+    skill_id: i64,
+    weight: f64,
+) -> AppResult<()> {
     let p = coord_w(ctx)?;
     module_in_program(pool, p, module_id).await?;
-    let s: Option<(i64,)> = sqlx::query_as("select id from skills where id = $1 and program_id = $2")
-        .bind(skill_id)
-        .bind(p)
-        .fetch_optional(pool)
-        .await?;
+    let s: Option<(i64,)> =
+        sqlx::query_as("select id from skills where id = $1 and program_id = $2")
+            .bind(skill_id)
+            .bind(p)
+            .fetch_optional(pool)
+            .await?;
     s.ok_or(AppError::NotFound)?;
     if !weight.is_finite() || !(0.0..=1.0).contains(&weight) {
         return Err(AppError::Bad("err.bad_number"));
@@ -519,18 +590,24 @@ pub async fn tasks_admin(pool: &PgPool, ctx: &AuthCtx) -> AppResult<TasksAdmin> 
         .bind(p)
         .fetch_all(pool)
         .await?;
-    let rubrics: Vec<(i64, String)> = sqlx::query_as("select id, name from rubrics where program_id = $1 order by id")
-        .bind(p)
-        .fetch_all(pool)
-        .await?;
+    let rubrics: Vec<(i64, String)> =
+        sqlx::query_as("select id, name from rubrics where program_id = $1 order by id")
+            .bind(p)
+            .fetch_all(pool)
+            .await?;
     let mut rdto = Vec::new();
     for (id, name) in rubrics {
-        rdto.push(RubricDto { id, name, criteria: super::tasks::criteria(pool, Some(id)).await? });
+        rdto.push(RubricDto {
+            id,
+            name,
+            criteria: super::tasks::criteria(pool, Some(id)).await?,
+        });
     }
-    let teams: Vec<(i64, String)> = sqlx::query_as("select id, name from teams where program_id = $1 order by name")
-        .bind(p)
-        .fetch_all(pool)
-        .await?;
+    let teams: Vec<(i64, String)> =
+        sqlx::query_as("select id, name from teams where program_id = $1 order by name")
+            .bind(p)
+            .fetch_all(pool)
+            .await?;
     let participants: Vec<(i64, String)> = sqlx::query_as(
         "select u.id, u.full_name from program_members pm join users u on u.id = pm.user_id
           where pm.program_id = $1 and pm.role = 'participant' order by u.full_name",
@@ -541,20 +618,22 @@ pub async fn tasks_admin(pool: &PgPool, ctx: &AuthCtx) -> AppResult<TasksAdmin> 
     Ok(TasksAdmin {
         tasks: rows
             .into_iter()
-            .map(|(id, title, kind, team, user, due, weight, rubric, subs, reviewed)| AdminTask {
-                id,
-                title,
-                assignee: match kind.as_str() {
-                    "team" => team.unwrap_or_default(),
-                    "user" => user.unwrap_or_default(),
-                    _ => "*".into(),
+            .map(
+                |(id, title, kind, team, user, due, weight, rubric, subs, reviewed)| AdminTask {
+                    id,
+                    title,
+                    assignee: match kind.as_str() {
+                        "team" => team.unwrap_or_default(),
+                        "user" => user.unwrap_or_default(),
+                        _ => "*".into(),
+                    },
+                    due: fmt_epoch(due),
+                    weight,
+                    rubric,
+                    submissions: subs,
+                    reviewed,
                 },
-                due: fmt_epoch(due),
-                weight,
-                rubric,
-                submissions: subs,
-                reviewed,
-            })
+            )
             .collect(),
         rubrics: rdto,
         teams,
@@ -576,11 +655,16 @@ pub fn parse_criteria(text: &str) -> AppResult<Vec<(String, i32, f64)>> {
             return Err(AppError::Bad("err.bad_criteria"));
         }
         let max = match parts.get(1) {
-            Some(s) if !s.is_empty() => s.parse::<i32>().map_err(|_| AppError::Bad("err.bad_criteria"))?,
+            Some(s) if !s.is_empty() => s
+                .parse::<i32>()
+                .map_err(|_| AppError::Bad("err.bad_criteria"))?,
             _ => 5,
         };
         let weight = match parts.get(2) {
-            Some(s) if !s.is_empty() => s.replace(',', ".").parse::<f64>().map_err(|_| AppError::Bad("err.bad_criteria"))?,
+            Some(s) if !s.is_empty() => s
+                .replace(',', ".")
+                .parse::<f64>()
+                .map_err(|_| AppError::Bad("err.bad_criteria"))?,
             _ => 1.0,
         };
         if !(1..=100).contains(&max) || !(0.0..=100.0).contains(&weight) {
@@ -594,16 +678,22 @@ pub fn parse_criteria(text: &str) -> AppResult<Vec<(String, i32, f64)>> {
     Ok(out)
 }
 
-pub async fn create_rubric(pool: &PgPool, ctx: &AuthCtx, name: &str, criteria_text: &str) -> AppResult<i64> {
+pub async fn create_rubric(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    name: &str,
+    criteria_text: &str,
+) -> AppResult<i64> {
     let p = coord_w(ctx)?;
     let name = required(name, "err.name_required")?;
     let crit = parse_criteria(criteria_text)?;
     let mut tx = pool.begin().await?;
-    let (id,): (i64,) = sqlx::query_as("insert into rubrics (program_id, name) values ($1, $2) returning id")
-        .bind(p)
-        .bind(&name)
-        .fetch_one(&mut *tx)
-        .await?;
+    let (id,): (i64,) =
+        sqlx::query_as("insert into rubrics (program_id, name) values ($1, $2) returning id")
+            .bind(p)
+            .bind(&name)
+            .fetch_one(&mut *tx)
+            .await?;
     for (i, (t, m, w)) in crit.iter().enumerate() {
         sqlx::query("insert into rubric_criteria (rubric_id, title, max_score, weight, position) values ($1, $2, $3, $4, $5)")
             .bind(id)
@@ -650,11 +740,12 @@ pub async fn create_task(
         _ => return Err(AppError::Bad("err.bad_assignee")),
     };
     if let Some(r) = rubric_id {
-        let ok: Option<(i64,)> = sqlx::query_as("select id from rubrics where id = $1 and program_id = $2")
-            .bind(r)
-            .bind(p)
-            .fetch_optional(pool)
-            .await?;
+        let ok: Option<(i64,)> =
+            sqlx::query_as("select id from rubrics where id = $1 and program_id = $2")
+                .bind(r)
+                .bind(p)
+                .fetch_optional(pool)
+                .await?;
         ok.ok_or(AppError::NotFound)?;
     }
     if !weight.is_finite() || !(0.0..=100.0).contains(&weight) {
@@ -722,16 +813,34 @@ pub async fn people(pool: &PgPool, ctx: &AuthCtx) -> AppResult<PeopleAdmin> {
     .fetch_all(pool)
     .await?;
     Ok(PeopleAdmin {
-        mentors: members.iter().filter(|m| m.3 == "mentor").map(|m| (m.0, m.1.clone())).collect(),
-        participants: members.iter().filter(|m| m.3 == "participant").map(|m| (m.0, m.1.clone())).collect(),
+        mentors: members
+            .iter()
+            .filter(|m| m.3 == "mentor")
+            .map(|m| (m.0, m.1.clone()))
+            .collect(),
+        participants: members
+            .iter()
+            .filter(|m| m.3 == "participant")
+            .map(|m| (m.0, m.1.clone()))
+            .collect(),
         members: members
             .into_iter()
-            .map(|(id, name, username, role, team)| PersonRow { id, name, username, role, team })
+            .map(|(id, name, username, role, team)| PersonRow {
+                id,
+                name,
+                username,
+                role,
+                team,
+            })
             .collect(),
         teams: teams
             .into_iter()
             .map(|(id, name, members)| TeamAdmin {
-                mentors: ma.iter().filter(|m| m.0 == id).map(|m| m.1.clone()).collect(),
+                mentors: ma
+                    .iter()
+                    .filter(|m| m.0 == id)
+                    .map(|m| m.1.clone())
+                    .collect(),
                 id,
                 name,
                 members,
@@ -739,7 +848,13 @@ pub async fn people(pool: &PgPool, ctx: &AuthCtx) -> AppResult<PeopleAdmin> {
             .collect(),
         invites: invites
             .into_iter()
-            .map(|(code, role, team, uses, max_uses)| InviteDto { code, role, team, uses, max_uses })
+            .map(|(code, role, team, uses, max_uses)| InviteDto {
+                code,
+                role,
+                team,
+                uses,
+                max_uses,
+            })
             .collect(),
     })
 }
@@ -747,17 +862,23 @@ pub async fn people(pool: &PgPool, ctx: &AuthCtx) -> AppResult<PeopleAdmin> {
 pub async fn create_team(pool: &PgPool, ctx: &AuthCtx, name: &str) -> AppResult<i64> {
     let p = coord_w(ctx)?;
     let name = required(name, "err.name_required")?;
-    let (id,): (i64,) = sqlx::query_as("insert into teams (program_id, name) values ($1, $2) returning id")
-        .bind(p)
-        .bind(&name)
-        .fetch_one(pool)
-        .await?;
+    let (id,): (i64,) =
+        sqlx::query_as("insert into teams (program_id, name) values ($1, $2) returning id")
+            .bind(p)
+            .bind(&name)
+            .fetch_one(pool)
+            .await?;
     log_activity(pool, ctx, "team_created", &name).await;
     Ok(id)
 }
 
 /// Put a participant into a team (moves them out of their previous team).
-pub async fn set_member_team(pool: &PgPool, ctx: &AuthCtx, user_id: i64, team_id: Option<i64>) -> AppResult<()> {
+pub async fn set_member_team(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    user_id: i64,
+    team_id: Option<i64>,
+) -> AppResult<()> {
     let p = coord_w(ctx)?;
     if ensure_member(pool, ctx, user_id).await? != "participant" {
         return Err(AppError::Bad("err.bad_assignee"));
@@ -782,7 +903,13 @@ pub async fn set_member_team(pool: &PgPool, ctx: &AuthCtx, user_id: i64, team_id
     Ok(())
 }
 
-pub async fn assign_mentor(pool: &PgPool, ctx: &AuthCtx, mentor_id: i64, team_id: i64, assign: bool) -> AppResult<()> {
+pub async fn assign_mentor(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    mentor_id: i64,
+    team_id: i64,
+    assign: bool,
+) -> AppResult<()> {
     let p = coord_w(ctx)?;
     if ensure_member(pool, ctx, mentor_id).await? != "mentor" {
         return Err(AppError::Bad("err.not_mentor"));
@@ -807,7 +934,13 @@ pub async fn assign_mentor(pool: &PgPool, ctx: &AuthCtx, mentor_id: i64, team_id
     Ok(())
 }
 
-pub async fn create_invite(pool: &PgPool, ctx: &AuthCtx, role: &str, team_id: Option<i64>, max_uses: i32) -> AppResult<String> {
+pub async fn create_invite(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    role: &str,
+    team_id: Option<i64>,
+    max_uses: i32,
+) -> AppResult<String> {
     let p = coord_w(ctx)?;
     let role = match role {
         "participant" | "mentor" => role,
@@ -841,18 +974,25 @@ pub async fn create_invite(pool: &PgPool, ctx: &AuthCtx, role: &str, team_id: Op
     Err(AppError::Internal("invite code collision".into()))
 }
 
-pub async fn create_milestone(pool: &PgPool, ctx: &AuthCtx, title: &str, modules: &[i64], tasks: &[i64]) -> AppResult<i64> {
+pub async fn create_milestone(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    title: &str,
+    modules: &[i64],
+    tasks: &[i64],
+) -> AppResult<i64> {
     let p = coord_w(ctx)?;
     let title = required(title, "err.title_required")?;
     for m in modules {
         module_in_program(pool, p, *m).await?;
     }
     for t in tasks {
-        let ok: Option<(i64,)> = sqlx::query_as("select id from tasks where id = $1 and program_id = $2")
-            .bind(t)
-            .bind(p)
-            .fetch_optional(pool)
-            .await?;
+        let ok: Option<(i64,)> =
+            sqlx::query_as("select id from tasks where id = $1 and program_id = $2")
+                .bind(t)
+                .bind(p)
+                .fetch_optional(pool)
+                .await?;
         ok.ok_or(AppError::NotFound)?;
     }
     let (id,): (i64,) = sqlx::query_as(
@@ -930,7 +1070,14 @@ mod tests {
     #[test]
     fn criteria_parsing() {
         let c = parse_criteria("Problem | 5 | 2\nHəll|10\nKomanda").unwrap();
-        assert_eq!(c, vec![("Problem".into(), 5, 2.0), ("Həll".into(), 10, 1.0), ("Komanda".into(), 5, 1.0)]);
+        assert_eq!(
+            c,
+            vec![
+                ("Problem".into(), 5, 2.0),
+                ("Həll".into(), 10, 1.0),
+                ("Komanda".into(), 5, 1.0)
+            ]
+        );
         assert!(parse_criteria("").is_err());
         assert!(parse_criteria("X | abc").is_err());
         assert!(parse_criteria("X | 0").is_err());

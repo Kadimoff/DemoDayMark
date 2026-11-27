@@ -1,7 +1,9 @@
 //! Passwords (argon2id), server-side sessions and the per-request auth context.
 
 use super::{AppError, AppResult};
-use argon2::password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::password_hash::{
+    rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString,
+};
 use argon2::Argon2;
 use rand::RngCore;
 use sha2::{Digest, Sha256};
@@ -112,7 +114,9 @@ pub fn random_token(bytes: usize) -> String {
 pub fn random_code(len: usize) -> String {
     const A: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     let mut r = rand::thread_rng();
-    (0..len).map(|_| A[(r.next_u32() as usize) % A.len()] as char).collect()
+    (0..len)
+        .map(|_| A[(r.next_u32() as usize) % A.len()] as char)
+        .collect()
 }
 
 /// Create a session; returns the raw token for the cookie.
@@ -208,7 +212,9 @@ async fn pick_program(
     role: &str,
     chosen: Option<i64>,
 ) -> AppResult<(Option<i64>, String, bool)> {
-    let Some(org) = org_id else { return Ok((None, String::new(), false)) };
+    let Some(org) = org_id else {
+        return Ok((None, String::new(), false));
+    };
     let row: Option<(i64, String, String)> = if role == "coordinator" {
         sqlx::query_as(
             "select id, name, status from programs where org_id = $1
@@ -290,7 +296,9 @@ mod tests {
         assert_ne!(random_token(8), random_token(8));
         let c = random_code(8);
         assert_eq!(c.len(), 8);
-        assert!(c.chars().all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit()));
+        assert!(c
+            .chars()
+            .all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit()));
         assert_eq!(token_hash("a").len(), 64);
         assert!(validate_new_password("short").is_err());
         assert!(validate_new_password("long enough").is_ok());

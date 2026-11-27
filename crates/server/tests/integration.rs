@@ -26,32 +26,56 @@ impl TestDb {
         let base = std::env::var("TEST_DATABASE_URL")
             .unwrap_or_else(|_| "postgres://munsifim@127.0.0.1:5460/munsifim_test".into());
         let name = format!("munsifim_t_{}", uuid::Uuid::new_v4().simple());
-        let mut admin = PgConnection::connect(&base).await.expect("connect TEST_DATABASE_URL");
-        sqlx::query(&format!("create database {name}")).execute(&mut admin).await.unwrap();
+        let mut admin = PgConnection::connect(&base)
+            .await
+            .expect("connect TEST_DATABASE_URL");
+        sqlx::query(&format!("create database {name}"))
+            .execute(&mut admin)
+            .await
+            .unwrap();
         let (prefix, _) = base.rsplit_once('/').unwrap();
         let url = format!("{prefix}/{name}");
-        let pool = PgPoolOptions::new().max_connections(5).connect(&url).await.unwrap();
+        let pool = PgPoolOptions::new()
+            .max_connections(5)
+            .connect(&url)
+            .await
+            .unwrap();
         server::migrate(&pool).await.unwrap();
-        TestDb { pool, name, admin_url: base }
+        TestDb {
+            pool,
+            name,
+            admin_url: base,
+        }
     }
 
     async fn drop(self) {
         self.pool.close().await;
         if let Ok(mut admin) = PgConnection::connect(&self.admin_url).await {
-            let _ = sqlx::query(&format!("drop database if exists {} with (force)", self.name)).execute(&mut admin).await;
+            let _ = sqlx::query(&format!(
+                "drop database if exists {} with (force)",
+                self.name
+            ))
+            .execute(&mut admin)
+            .await;
         }
     }
 }
 
 async fn ctx(pool: &PgPool, user: &str, pw: &str) -> AuthCtx {
-    let (token, _) = svc::account::login(pool, user, pw).await.unwrap_or_else(|e| panic!("login {user}: {e:?}"));
+    let (token, _) = svc::account::login(pool, user, pw)
+        .await
+        .unwrap_or_else(|e| panic!("login {user}: {e:?}"));
     auth::resolve(pool, &token).await.unwrap().unwrap()
 }
 
 /// Refresh a context (programme may have changed in the session).
 async fn refresh(pool: &PgPool, c: &AuthCtx) -> AuthCtx {
     // resolve needs the raw token; logging in again is simpler for tests
-    let (username,): (String,) = sqlx::query_as("select username from users where id = $1").bind(c.user_id).fetch_one(pool).await.unwrap();
+    let (username,): (String,) = sqlx::query_as("select username from users where id = $1")
+        .bind(c.user_id)
+        .fetch_one(pool)
+        .await
+        .unwrap();
     let mut n = ctx(pool, &username, PW).await;
     if let Some(p) = c.program_id {
         svc::account::switch_program(pool, &n, p).await.unwrap();
@@ -77,17 +101,49 @@ struct World {
 async fn world(pool: &PgPool, slug: &str) -> World {
     svc::account::ensure_root(pool, "root", PW).await.unwrap();
     let root = ctx(pool, "root", PW).await;
-    svc::account::root_create_org(pool, &root, &format!("Org {slug}"), slug, "Coord", &format!("{slug}-coord"), PW)
+    svc::account::root_create_org(
+        pool,
+        &root,
+        &format!("Org {slug}"),
+        slug,
+        "Coord",
+        &format!("{slug}-coord"),
+        PW,
+    )
+    .await
+    .unwrap();
+    let coord = ctx(pool, &format!("{slug}-coord"), PW).await;
+    let program = svc::admin::create_program(
+        pool,
+        &coord,
+        "Programme",
+        "incubation",
+        "2026-09-01",
+        "2026-12-31",
+    )
+    .await
+    .unwrap();
+    let coord = refresh(
+        pool,
+        &AuthCtx {
+            program_id: Some(program),
+            ..coord
+        },
+    )
+    .await;
+    let team_a = svc::admin::create_team(pool, &coord, "Alpha")
         .await
         .unwrap();
-    let coord = ctx(pool, &format!("{slug}-coord"), PW).await;
-    let program = svc::admin::create_program(pool, &coord, "Programme", "incubation", "2026-09-01", "2026-12-31").await.unwrap();
-    let coord = refresh(pool, &AuthCtx { program_id: Some(program), ..coord }).await;
-    let team_a = svc::admin::create_team(pool, &coord, "Alpha").await.unwrap();
     let team_b = svc::admin::create_team(pool, &coord, "Beta").await.unwrap();
-    let inv_a = svc::admin::create_invite(pool, &coord, "participant", Some(team_a), 10).await.unwrap();
-    let inv_b = svc::admin::create_invite(pool, &coord, "participant", Some(team_b), 10).await.unwrap();
-    let inv_m = svc::admin::create_invite(pool, &coord, "mentor", Some(team_a), 1).await.unwrap();
+    let inv_a = svc::admin::create_invite(pool, &coord, "participant", Some(team_a), 10)
+        .await
+        .unwrap();
+    let inv_b = svc::admin::create_invite(pool, &coord, "participant", Some(team_b), 10)
+        .await
+        .unwrap();
+    let inv_m = svc::admin::create_invite(pool, &coord, "mentor", Some(team_a), 1)
+        .await
+        .unwrap();
     for (code, u, n) in [
         (&inv_a, format!("{slug}-p1"), "Aysel"),
         (&inv_a, format!("{slug}-p2"), "Bəhruz"),
@@ -112,15 +168,39 @@ async fn world(pool: &PgPool, slug: &str) -> World {
 /// Track + three modules: m1 (topics) -> m2 (quiz) -> m3 (practical).
 async fn small_map(pool: &PgPool, c: &AuthCtx) -> (i64, i64, i64) {
     let tr = svc::admin::add_track(pool, c, "Track").await.unwrap();
-    let m1 = svc::admin::save_module(pool, c, None, tr, "Problem", "", 100, 0, 0, "none").await.unwrap();
-    let m2 = svc::admin::save_module(pool, c, None, tr, "Quiz", "", 100, 1, 0, "quiz").await.unwrap();
-    let m3 = svc::admin::save_module(pool, c, None, tr, "Practical", "", 200, 2, 0, "practical").await.unwrap();
+    let m1 = svc::admin::save_module(pool, c, None, tr, "Problem", "", 100, 0, 0, "none")
+        .await
+        .unwrap();
+    let m2 = svc::admin::save_module(pool, c, None, tr, "Quiz", "", 100, 1, 0, "quiz")
+        .await
+        .unwrap();
+    let m3 = svc::admin::save_module(pool, c, None, tr, "Practical", "", 200, 2, 0, "practical")
+        .await
+        .unwrap();
     svc::admin::add_prereq(pool, c, m2, m1).await.unwrap();
     svc::admin::add_prereq(pool, c, m3, m2).await.unwrap();
-    svc::admin::add_item(pool, c, m1, "topic", "T1", "", None, "", None).await.unwrap();
-    svc::admin::add_item(pool, c, m1, "material", "M1", "", Some("https://example.org".into()), "", None).await.unwrap();
-    svc::admin::add_item(pool, c, m2, "quiz", "Q1", "", None, "a\nb\nc", Some(2)).await.unwrap();
-    svc::admin::add_item(pool, c, m2, "quiz", "Q2", "", None, "x\ny", Some(1)).await.unwrap();
+    svc::admin::add_item(pool, c, m1, "topic", "T1", "", None, "", None)
+        .await
+        .unwrap();
+    svc::admin::add_item(
+        pool,
+        c,
+        m1,
+        "material",
+        "M1",
+        "",
+        Some("https://example.org".into()),
+        "",
+        None,
+    )
+    .await
+    .unwrap();
+    svc::admin::add_item(pool, c, m2, "quiz", "Q1", "", None, "a\nb\nc", Some(2))
+        .await
+        .unwrap();
+    svc::admin::add_item(pool, c, m2, "quiz", "Q2", "", None, "x\ny", Some(1))
+        .await
+        .unwrap();
     (m1, m2, m3)
 }
 
@@ -132,11 +212,17 @@ fn state(pool: &PgPool) -> AppState {
     }
 }
 
-async fn http(app: &axum::Router, req: Request<Body>) -> (StatusCode, axum::http::HeaderMap, String) {
+async fn http(
+    app: &axum::Router,
+    req: Request<Body>,
+) -> (StatusCode, axum::http::HeaderMap, String) {
     let res = app.clone().oneshot(req).await.unwrap();
     let status = res.status();
     let headers = res.headers().clone();
-    let body = http_body_util::BodyExt::collect(res.into_body()).await.unwrap().to_bytes();
+    let body = http_body_util::BodyExt::collect(res.into_body())
+        .await
+        .unwrap()
+        .to_bytes();
     (status, headers, String::from_utf8_lossy(&body).to_string())
 }
 
@@ -175,16 +261,33 @@ async fn auth_http_login_guard_logout_csrf() {
     let app = server::build_app(state(&db.pool));
 
     // wrong password: 400 with an i18n key, no cookie
-    let (st, h, body) = http(&app, form("/api/login", "username=acme-p1&password=nope-nope", None)).await;
+    let (st, h, body) = http(
+        &app,
+        form("/api/login", "username=acme-p1&password=nope-nope", None),
+    )
+    .await;
     assert_eq!(st, StatusCode::BAD_REQUEST, "{body}");
     assert!(body.contains("err.bad_login"));
     assert!(h.get(header::SET_COOKIE).is_none());
 
     // right password: cookie is HttpOnly + SameSite and the landing path is returned
-    let (st, h, body) = http(&app, form("/api/login", &format!("username=acme-p1&password={PW}"), None)).await;
+    let (st, h, body) = http(
+        &app,
+        form(
+            "/api/login",
+            &format!("username=acme-p1&password={PW}"),
+            None,
+        ),
+    )
+    .await;
     assert_eq!(st, StatusCode::OK, "{body}");
     assert!(body.contains("/home"));
-    let raw = h.get(header::SET_COOKIE).unwrap().to_str().unwrap().to_string();
+    let raw = h
+        .get(header::SET_COOKIE)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_string();
     assert!(raw.contains("HttpOnly") && raw.contains("SameSite=Lax"));
     let cookie = session_cookie(&h);
 
@@ -196,14 +299,19 @@ async fn auth_http_login_guard_logout_csrf() {
     assert_eq!(st, StatusCode::OK);
     assert!(html.contains("Bu həftə"));
     let (st, h, _) = http(&app, get("/admin", Some(&cookie))).await;
-    assert_eq!(st, StatusCode::SEE_OTHER, "participant must not open /admin");
+    assert_eq!(
+        st,
+        StatusCode::SEE_OTHER,
+        "participant must not open /admin"
+    );
     assert_eq!(h.get(header::LOCATION).unwrap(), "/home");
     let (st, _, _) = http(&app, get("/export/ranking.csv", Some(&cookie))).await;
     assert_eq!(st, StatusCode::FORBIDDEN);
 
     // cross-site POST is rejected before reaching the handler
     let mut req = form("/api/start_task", "task_id=1", Some(&cookie));
-    req.headers_mut().insert(header::ORIGIN, "https://evil.example".parse().unwrap());
+    req.headers_mut()
+        .insert(header::ORIGIN, "https://evil.example".parse().unwrap());
     let (st, _, _) = http(&app, req).await;
     assert_eq!(st, StatusCode::FORBIDDEN);
 
@@ -218,21 +326,43 @@ async fn auth_http_login_guard_logout_csrf() {
     assert_eq!(st, StatusCode::SEE_OTHER);
 
     // coordinator lands on the dashboard; root on the platform page
-    let (_, _, body) = http(&app, form("/api/login", &format!("username=acme-coord&password={PW}"), None)).await;
+    let (_, _, body) = http(
+        &app,
+        form(
+            "/api/login",
+            &format!("username=acme-coord&password={PW}"),
+            None,
+        ),
+    )
+    .await;
     assert!(body.contains("/admin"));
-    let (_, _, body) = http(&app, form("/api/login", &format!("username=root&password={PW}"), None)).await;
+    let (_, _, body) = http(
+        &app,
+        form("/api/login", &format!("username=root&password={PW}"), None),
+    )
+    .await;
     assert!(body.contains("/root"));
 
     // password change closes other sessions
     let other = ctx(&db.pool, "acme-p2", PW).await;
     let current = ctx(&db.pool, "acme-p2", PW).await;
-    assert!(svc::account::change_password(&db.pool, &current, "wrong", "new-password-2").await.is_err());
+    assert!(
+        svc::account::change_password(&db.pool, &current, "wrong", "new-password-2")
+            .await
+            .is_err()
+    );
     assert_eq!(
         svc::account::change_password(&db.pool, &current, PW, "short").await,
         Err(AppError::Bad("err.password_short"))
     );
-    svc::account::change_password(&db.pool, &current, PW, "new-password-2").await.unwrap();
-    let (n,): (i64,) = sqlx::query_as("select count(*) from sessions where id = $1").bind(&other.session_id).fetch_one(&db.pool).await.unwrap();
+    svc::account::change_password(&db.pool, &current, PW, "new-password-2")
+        .await
+        .unwrap();
+    let (n,): (i64,) = sqlx::query_as("select count(*) from sessions where id = $1")
+        .bind(&other.session_id)
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
     assert_eq!(n, 0);
     let _ = w;
     db.drop().await;
@@ -244,49 +374,140 @@ async fn org_isolation_returns_not_found() {
     let a = world(&db.pool, "orga").await;
     let b = world(&db.pool, "orgb").await;
     let (bm1, _, _) = small_map(&db.pool, &b.coord).await;
-    let btask = svc::admin::create_task(&db.pool, &b.coord, "B task", "", "all", "", 1.0, None, "any").await.unwrap();
+    let btask = svc::admin::create_task(
+        &db.pool, &b.coord, "B task", "", "all", "", 1.0, None, "any",
+    )
+    .await
+    .unwrap();
     let p = &db.pool;
     let ca = &a.coord;
 
-    assert_eq!(svc::learn::module_page(p, ca, bm1).await.unwrap_err(), AppError::NotFound);
-    assert_eq!(svc::tasks::task_page(p, ca, btask).await.unwrap_err(), AppError::NotFound);
-    assert_eq!(svc::learn::team_page(p, ca, Some(b.team_a)).await.unwrap_err(), AppError::NotFound);
-    assert_eq!(svc::account::switch_program(p, ca, b.program).await.unwrap_err(), AppError::NotFound);
-    assert_eq!(svc::admin::add_prereq(p, ca, bm1, bm1).await.unwrap_err(), AppError::NotFound);
     assert_eq!(
-        svc::admin::create_task(p, ca, "x", "", &format!("team:{}", b.team_a), "", 1.0, None, "any").await.unwrap_err(),
+        svc::learn::module_page(p, ca, bm1).await.unwrap_err(),
         AppError::NotFound
     );
     assert_eq!(
-        svc::admin::create_task(p, ca, "x", "", &format!("user:{}", b.p1.user_id), "", 1.0, None, "any").await.unwrap_err(),
+        svc::tasks::task_page(p, ca, btask).await.unwrap_err(),
         AppError::NotFound
     );
-    assert_eq!(svc::admin::set_member_team(p, ca, b.p1.user_id, None).await.unwrap_err(), AppError::NotFound);
-    assert_eq!(svc::admin::assign_mentor(p, ca, b.mentor.user_id, a.team_a, true).await.unwrap_err(), AppError::NotFound);
-    assert_eq!(svc::learn::profile(p, ca, Some(b.p1.user_id)).await.unwrap_err(), AppError::NotFound);
-    assert_eq!(svc::admin::remove_item(p, ca, 1).await.unwrap_err(), AppError::NotFound);
+    assert_eq!(
+        svc::learn::team_page(p, ca, Some(b.team_a))
+            .await
+            .unwrap_err(),
+        AppError::NotFound
+    );
+    assert_eq!(
+        svc::account::switch_program(p, ca, b.program)
+            .await
+            .unwrap_err(),
+        AppError::NotFound
+    );
+    assert_eq!(
+        svc::admin::add_prereq(p, ca, bm1, bm1).await.unwrap_err(),
+        AppError::NotFound
+    );
+    assert_eq!(
+        svc::admin::create_task(
+            p,
+            ca,
+            "x",
+            "",
+            &format!("team:{}", b.team_a),
+            "",
+            1.0,
+            None,
+            "any"
+        )
+        .await
+        .unwrap_err(),
+        AppError::NotFound
+    );
+    assert_eq!(
+        svc::admin::create_task(
+            p,
+            ca,
+            "x",
+            "",
+            &format!("user:{}", b.p1.user_id),
+            "",
+            1.0,
+            None,
+            "any"
+        )
+        .await
+        .unwrap_err(),
+        AppError::NotFound
+    );
+    assert_eq!(
+        svc::admin::set_member_team(p, ca, b.p1.user_id, None)
+            .await
+            .unwrap_err(),
+        AppError::NotFound
+    );
+    assert_eq!(
+        svc::admin::assign_mentor(p, ca, b.mentor.user_id, a.team_a, true)
+            .await
+            .unwrap_err(),
+        AppError::NotFound
+    );
+    assert_eq!(
+        svc::learn::profile(p, ca, Some(b.p1.user_id))
+            .await
+            .unwrap_err(),
+        AppError::NotFound
+    );
+    assert_eq!(
+        svc::admin::remove_item(p, ca, 1).await.unwrap_err(),
+        AppError::NotFound
+    );
     // a participant of A cannot hand in B's task
-    assert_eq!(svc::tasks::create_submission(p, &a.p1, btask, Some("https://x.org".into()), None, None).await.unwrap_err(), AppError::NotFound);
+    assert_eq!(
+        svc::tasks::create_submission(p, &a.p1, btask, Some("https://x.org".into()), None, None)
+            .await
+            .unwrap_err(),
+        AppError::NotFound
+    );
     // dashboards only show own data
     let da = svc::admin::dashboard(p, ca).await.unwrap();
     assert_eq!(da.modules, 0);
     assert_eq!(da.tasks, 0);
     assert_eq!(da.participants, 3);
     // coordinators are not root
-    assert_eq!(svc::account::root_orgs(p, ca).await.unwrap_err(), AppError::Forbidden);
+    assert_eq!(
+        svc::account::root_orgs(p, ca).await.unwrap_err(),
+        AppError::Forbidden
+    );
     assert_eq!(svc::account::root_orgs(p, &a.root).await.unwrap().len(), 2);
 
     // over HTTP the server function answers 404 as well
     let app = server::build_app(state(p));
-    let (_, h, _) = http(&app, form("/api/login", &format!("username=orga-coord&password={PW}"), None)).await;
+    let (_, h, _) = http(
+        &app,
+        form(
+            "/api/login",
+            &format!("username=orga-coord&password={PW}"),
+            None,
+        ),
+    )
+    .await;
     let cookie = session_cookie(&h);
-    let (st, _, body) = http(&app, form("/api/team", &format!("team_id={}", b.team_a), Some(&cookie))).await;
+    let (st, _, body) = http(
+        &app,
+        form("/api/team", &format!("team_id={}", b.team_a), Some(&cookie)),
+    )
+    .await;
     assert_eq!(st, StatusCode::NOT_FOUND, "{body}");
-    let (st, _, _) = http(&app, form("/api/module", &format!("id={bm1}"), Some(&cookie))).await;
+    let (st, _, _) = http(
+        &app,
+        form("/api/module", &format!("id={bm1}"), Some(&cookie)),
+    )
+    .await;
     assert_eq!(st, StatusCode::NOT_FOUND);
 
     // deactivated org: sessions closed and login refused
-    svc::account::root_set_org_active(p, &a.root, b.coord.org_id.unwrap(), false).await.unwrap();
+    svc::account::root_set_org_active(p, &a.root, b.coord.org_id.unwrap(), false)
+        .await
+        .unwrap();
     assert!(auth::resolve(p, "nope").await.unwrap().is_none());
     assert!(svc::account::login(p, "orgb-coord", PW).await.is_err());
     db.drop().await;
@@ -297,21 +518,66 @@ async fn roles_participant_mentor_coordinator() {
     let db = TestDb::new().await;
     let w = world(&db.pool, "roles").await;
     let p = &db.pool;
-    let rubric = svc::admin::create_rubric(p, &w.coord, "R", "Quality | 5 | 1").await.unwrap();
-    let task = svc::admin::create_task(p, &w.coord, "Team task", "", "all", "", 1.0, Some(rubric), "any").await.unwrap();
-    let sa = svc::tasks::create_submission(p, &w.p1, task, Some("https://a.example".into()), None, None).await.unwrap();
-    let sb = svc::tasks::create_submission(p, &w.p3, task, None, Some("text".into()), None).await.unwrap();
+    let rubric = svc::admin::create_rubric(p, &w.coord, "R", "Quality | 5 | 1")
+        .await
+        .unwrap();
+    let task = svc::admin::create_task(
+        p,
+        &w.coord,
+        "Team task",
+        "",
+        "all",
+        "",
+        1.0,
+        Some(rubric),
+        "any",
+    )
+    .await
+    .unwrap();
+    let sa =
+        svc::tasks::create_submission(p, &w.p1, task, Some("https://a.example".into()), None, None)
+            .await
+            .unwrap();
+    let sb = svc::tasks::create_submission(p, &w.p3, task, None, Some("text".into()), None)
+        .await
+        .unwrap();
 
     // participants cannot review, see the dashboard or edit the map
-    assert_eq!(svc::review::review_queue(p, &w.p1).await.unwrap_err(), AppError::Forbidden);
     assert_eq!(
-        svc::review::submit_review(p, &w.p1, sa, vec![ScoreInput { criterion_id: 1, score: 5 }], String::new(), true).await.unwrap_err(),
+        svc::review::review_queue(p, &w.p1).await.unwrap_err(),
         AppError::Forbidden
     );
-    assert_eq!(svc::admin::dashboard(p, &w.p1).await.unwrap_err(), AppError::Forbidden);
-    assert_eq!(svc::admin::add_track(p, &w.p1, "x").await.unwrap_err(), AppError::Forbidden);
+    assert_eq!(
+        svc::review::submit_review(
+            p,
+            &w.p1,
+            sa,
+            vec![ScoreInput {
+                criterion_id: 1,
+                score: 5
+            }],
+            String::new(),
+            true
+        )
+        .await
+        .unwrap_err(),
+        AppError::Forbidden
+    );
+    assert_eq!(
+        svc::admin::dashboard(p, &w.p1).await.unwrap_err(),
+        AppError::Forbidden
+    );
+    assert_eq!(
+        svc::admin::add_track(p, &w.p1, "x").await.unwrap_err(),
+        AppError::Forbidden
+    );
     // mentors cannot run coordinator actions either
-    assert_eq!(svc::admin::create_team(p, &w.mentor, "x").await.unwrap_err(), AppError::Forbidden);
+    assert_eq!(
+        svc::admin::create_team(p, &w.mentor, "x")
+            .await
+            .unwrap_err(),
+        AppError::Forbidden
+    );
 
     // the mentor sees only the assigned team
     let q = svc::review::review_queue(p, &w.mentor).await.unwrap();
@@ -319,22 +585,75 @@ async fn roles_participant_mentor_coordinator() {
     assert_eq!(q.teams[0].0, w.team_a);
     assert!(q.waiting.iter().any(|i| i.submission_id == sa));
     assert!(!q.waiting.iter().any(|i| i.submission_id == sb));
-    assert_eq!(svc::review::review_page(p, &w.mentor, sb).await.unwrap_err(), AppError::NotFound);
-    assert_eq!(svc::learn::team_page(p, &w.mentor, Some(w.team_b)).await.unwrap_err(), AppError::NotFound);
-    assert!(svc::learn::team_page(p, &w.mentor, Some(w.team_a)).await.is_ok());
-    assert_eq!(svc::learn::profile(p, &w.mentor, Some(w.p3.user_id)).await.unwrap_err(), AppError::NotFound);
+    assert_eq!(
+        svc::review::review_page(p, &w.mentor, sb)
+            .await
+            .unwrap_err(),
+        AppError::NotFound
+    );
+    assert_eq!(
+        svc::learn::team_page(p, &w.mentor, Some(w.team_b))
+            .await
+            .unwrap_err(),
+        AppError::NotFound
+    );
+    assert!(svc::learn::team_page(p, &w.mentor, Some(w.team_a))
+        .await
+        .is_ok());
+    assert_eq!(
+        svc::learn::profile(p, &w.mentor, Some(w.p3.user_id))
+            .await
+            .unwrap_err(),
+        AppError::NotFound
+    );
     // a participant cannot open another team's submission file / review page
-    assert_eq!(svc::tasks::submission_access(p, &w.p3, sa).await.unwrap_err(), AppError::NotFound);
-    assert!(svc::tasks::submission_access(p, &w.p2, sa).await.is_ok(), "team mate sees team hand-in");
+    assert_eq!(
+        svc::tasks::submission_access(p, &w.p3, sa)
+            .await
+            .unwrap_err(),
+        AppError::NotFound
+    );
+    assert!(
+        svc::tasks::submission_access(p, &w.p2, sa).await.is_ok(),
+        "team mate sees team hand-in"
+    );
 
     // the coordinator sees everything
     let q = svc::review::review_queue(p, &w.coord).await.unwrap();
     assert_eq!(q.waiting.len(), 2);
-    let crit: (i64,) = sqlx::query_as("select id from rubric_criteria where rubric_id = $1").bind(rubric).fetch_one(p).await.unwrap();
-    svc::review::submit_review(p, &w.mentor, sa, vec![ScoreInput { criterion_id: crit.0, score: 4 }], "ok".into(), true).await.unwrap();
+    let crit: (i64,) = sqlx::query_as("select id from rubric_criteria where rubric_id = $1")
+        .bind(rubric)
+        .fetch_one(p)
+        .await
+        .unwrap();
+    svc::review::submit_review(
+        p,
+        &w.mentor,
+        sa,
+        vec![ScoreInput {
+            criterion_id: crit.0,
+            score: 4,
+        }],
+        "ok".into(),
+        true,
+    )
+    .await
+    .unwrap();
     // double review of the same version is refused
     assert_eq!(
-        svc::review::submit_review(p, &w.coord, sa, vec![ScoreInput { criterion_id: crit.0, score: 4 }], "".into(), true).await.unwrap_err(),
+        svc::review::submit_review(
+            p,
+            &w.coord,
+            sa,
+            vec![ScoreInput {
+                criterion_id: crit.0,
+                score: 4
+            }],
+            "".into(),
+            true
+        )
+        .await
+        .unwrap_err(),
         AppError::Bad("err.bad_transition")
     );
     db.drop().await;
@@ -348,46 +667,86 @@ async fn knowledge_map_unlock_quiz_practical() {
     let (m1, m2, m3) = small_map(p, &w.coord).await;
 
     // cycles are refused
-    assert_eq!(svc::admin::add_prereq(p, &w.coord, m1, m3).await.unwrap_err(), AppError::Bad("err.cycle"));
+    assert_eq!(
+        svc::admin::add_prereq(p, &w.coord, m1, m3)
+            .await
+            .unwrap_err(),
+        AppError::Bad("err.cycle")
+    );
 
     let map = svc::learn::map_data(p, &w.p1).await.unwrap();
-    let st = |id: i64, m: &app::types::MapData| m.modules.iter().find(|x| x.id == id).unwrap().state.clone();
+    let st = |id: i64, m: &app::types::MapData| {
+        m.modules.iter().find(|x| x.id == id).unwrap().state.clone()
+    };
     assert_eq!(st(m1, &map), "open");
     assert_eq!(st(m2, &map), "locked");
     assert_eq!(st(m3, &map), "locked");
 
     // locked module cannot be acted on
-    let items: Vec<(i64, String)> = sqlx::query_as("select id, kind from module_items where module_id = $1 order by position")
-        .bind(m2)
-        .fetch_all(p)
-        .await
-        .unwrap();
-    assert_eq!(svc::learn::submit_quiz(p, &w.p1, m2, vec![Some(1), Some(0)]).await.unwrap_err(), AppError::Bad("err.module_locked"));
+    let items: Vec<(i64, String)> =
+        sqlx::query_as("select id, kind from module_items where module_id = $1 order by position")
+            .bind(m2)
+            .fetch_all(p)
+            .await
+            .unwrap();
+    assert_eq!(
+        svc::learn::submit_quiz(p, &w.p1, m2, vec![Some(1), Some(0)])
+            .await
+            .unwrap_err(),
+        AppError::Bad("err.module_locked")
+    );
     let _ = items;
 
     // m1: must mark all topics before finishing
-    assert_eq!(svc::learn::complete_module(p, &w.p1, m1).await.unwrap_err(), AppError::Bad("err.items_left"));
-    let m1_items: Vec<(i64,)> = sqlx::query_as("select id from module_items where module_id = $1").bind(m1).fetch_all(p).await.unwrap();
+    assert_eq!(
+        svc::learn::complete_module(p, &w.p1, m1).await.unwrap_err(),
+        AppError::Bad("err.items_left")
+    );
+    let m1_items: Vec<(i64,)> = sqlx::query_as("select id from module_items where module_id = $1")
+        .bind(m1)
+        .fetch_all(p)
+        .await
+        .unwrap();
     for (i,) in &m1_items {
         svc::learn::mark_item(p, &w.p1, *i, true).await.unwrap();
     }
-    assert_eq!(svc::learn::map_data(p, &w.p1).await.unwrap().modules.iter().find(|x| x.id == m1).unwrap().state, "in_progress");
+    assert_eq!(
+        svc::learn::map_data(p, &w.p1)
+            .await
+            .unwrap()
+            .modules
+            .iter()
+            .find(|x| x.id == m1)
+            .unwrap()
+            .state,
+        "in_progress"
+    );
     svc::learn::complete_module(p, &w.p1, m1).await.unwrap();
     let map = svc::learn::map_data(p, &w.p1).await.unwrap();
     assert_eq!(st(m1, &map), "done");
     assert_eq!(st(m2, &map), "open");
     assert_eq!(map.xp, 100);
     // other learners are unaffected
-    assert_eq!(st(m2, &svc::learn::map_data(p, &w.p2).await.unwrap()), "locked");
+    assert_eq!(
+        st(m2, &svc::learn::map_data(p, &w.p2).await.unwrap()),
+        "locked"
+    );
 
     // quiz: answers are graded on the server, the key never reaches the client
     let page = svc::learn::module_page(p, &w.p1, m2).await.unwrap();
     assert_eq!(page.items.iter().filter(|i| i.kind == "quiz").count(), 2);
     assert!(!serde_json::to_string(&page).unwrap().contains("answer"));
-    let s = svc::learn::submit_quiz(p, &w.p1, m2, vec![Some(0), Some(1)]).await.unwrap();
+    let s = svc::learn::submit_quiz(p, &w.p1, m2, vec![Some(0), Some(1)])
+        .await
+        .unwrap();
     assert_eq!(s, 0.0);
-    assert_eq!(st(m2, &svc::learn::map_data(p, &w.p1).await.unwrap()), "in_progress");
-    let s = svc::learn::submit_quiz(p, &w.p1, m2, vec![Some(1), Some(0)]).await.unwrap();
+    assert_eq!(
+        st(m2, &svc::learn::map_data(p, &w.p1).await.unwrap()),
+        "in_progress"
+    );
+    let s = svc::learn::submit_quiz(p, &w.p1, m2, vec![Some(1), Some(0)])
+        .await
+        .unwrap();
     assert_eq!(s, 1.0);
     let map = svc::learn::map_data(p, &w.p1).await.unwrap();
     assert_eq!(st(m2, &map), "done");
@@ -395,19 +754,36 @@ async fn knowledge_map_unlock_quiz_practical() {
 
     // practical: pending until a mentor verifies
     assert_eq!(
-        svc::learn::submit_practical(p, &w.p1, m3, "  ".into(), None).await.unwrap_err(),
+        svc::learn::submit_practical(p, &w.p1, m3, "  ".into(), None)
+            .await
+            .unwrap_err(),
         AppError::Bad("err.text_required")
     );
-    svc::learn::submit_practical(p, &w.p1, m3, "Did it".into(), Some("https://example.org/x".into())).await.unwrap();
-    assert_eq!(st(m3, &svc::learn::map_data(p, &w.p1).await.unwrap()), "pending");
+    svc::learn::submit_practical(
+        p,
+        &w.p1,
+        m3,
+        "Did it".into(),
+        Some("https://example.org/x".into()),
+    )
+    .await
+    .unwrap();
     assert_eq!(
-        svc::learn::submit_practical(p, &w.p1, m3, "again".into(), None).await.unwrap_err(),
+        st(m3, &svc::learn::map_data(p, &w.p1).await.unwrap()),
+        "pending"
+    );
+    assert_eq!(
+        svc::learn::submit_practical(p, &w.p1, m3, "again".into(), None)
+            .await
+            .unwrap_err(),
         AppError::Bad("err.module_finished")
     );
     // p3 is not in the mentor's team, p1 is
     let q = svc::review::review_queue(p, &w.mentor).await.unwrap();
     assert_eq!(q.practicals.len(), 1);
-    svc::review::verify_practical(p, &w.mentor, w.p1.user_id, m3, true).await.unwrap();
+    svc::review::verify_practical(p, &w.mentor, w.p1.user_id, m3, true)
+        .await
+        .unwrap();
     let map = svc::learn::map_data(p, &w.p1).await.unwrap();
     assert_eq!(st(m3, &map), "done");
     assert_eq!(map.xp, 400);
@@ -423,74 +799,238 @@ async fn task_submission_review_ranking_flow() {
     let db = TestDb::new().await;
     let w = world(&db.pool, "flow").await;
     let p = &db.pool;
-    let rubric = svc::admin::create_rubric(p, &w.coord, "Startup", "Problem | 5 | 2\nEvidence | 5 | 1").await.unwrap();
-    let crit: Vec<(i64,)> = sqlx::query_as("select id from rubric_criteria where rubric_id = $1 order by position")
-        .bind(rubric)
-        .fetch_all(p)
-        .await
-        .unwrap();
-    let past = (chrono::Utc::now() - chrono::Duration::days(2)).with_timezone(&svc::tz()).format("%Y-%m-%dT%H:%M").to_string();
-    let future = (chrono::Utc::now() + chrono::Duration::days(5)).with_timezone(&svc::tz()).format("%Y-%m-%dT%H:%M").to_string();
-    let team_task = svc::admin::create_task(p, &w.coord, "Interviews", "", "all", &future, 2.0, Some(rubric), "link").await.unwrap();
-    let late_task = svc::admin::create_task(p, &w.coord, "Overdue", "", "all", &past, 1.0, None, "any").await.unwrap();
-    let solo = svc::admin::create_task(p, &w.coord, "Solo", "", &format!("user:{}", w.p2.user_id), "", 1.0, None, "text").await.unwrap();
+    let rubric =
+        svc::admin::create_rubric(p, &w.coord, "Startup", "Problem | 5 | 2\nEvidence | 5 | 1")
+            .await
+            .unwrap();
+    let crit: Vec<(i64,)> =
+        sqlx::query_as("select id from rubric_criteria where rubric_id = $1 order by position")
+            .bind(rubric)
+            .fetch_all(p)
+            .await
+            .unwrap();
+    let past = (chrono::Utc::now() - chrono::Duration::days(2))
+        .with_timezone(&svc::tz())
+        .format("%Y-%m-%dT%H:%M")
+        .to_string();
+    let future = (chrono::Utc::now() + chrono::Duration::days(5))
+        .with_timezone(&svc::tz())
+        .format("%Y-%m-%dT%H:%M")
+        .to_string();
+    let team_task = svc::admin::create_task(
+        p,
+        &w.coord,
+        "Interviews",
+        "",
+        "all",
+        &future,
+        2.0,
+        Some(rubric),
+        "link",
+    )
+    .await
+    .unwrap();
+    let late_task =
+        svc::admin::create_task(p, &w.coord, "Overdue", "", "all", &past, 1.0, None, "any")
+            .await
+            .unwrap();
+    let solo = svc::admin::create_task(
+        p,
+        &w.coord,
+        "Solo",
+        "",
+        &format!("user:{}", w.p2.user_id),
+        "",
+        1.0,
+        None,
+        "text",
+    )
+    .await
+    .unwrap();
 
     // only the assignee sees an individual task
-    assert_eq!(svc::tasks::task_page(p, &w.p1, solo).await.unwrap_err(), AppError::NotFound);
+    assert_eq!(
+        svc::tasks::task_page(p, &w.p1, solo).await.unwrap_err(),
+        AppError::NotFound
+    );
     assert!(svc::tasks::task_page(p, &w.p2, solo).await.is_ok());
 
     // status machine: assigned -> in_progress -> submitted
-    assert_eq!(svc::tasks::task_page(p, &w.p1, team_task).await.unwrap().status, "assigned");
+    assert_eq!(
+        svc::tasks::task_page(p, &w.p1, team_task)
+            .await
+            .unwrap()
+            .status,
+        "assigned"
+    );
     svc::tasks::start_task(p, &w.p1, team_task).await.unwrap();
-    assert_eq!(svc::tasks::start_task(p, &w.p2, team_task).await.unwrap_err(), AppError::Bad("err.bad_transition"));
-    assert_eq!(svc::tasks::task_page(p, &w.p2, team_task).await.unwrap().status, "in_progress", "team status is shared");
+    assert_eq!(
+        svc::tasks::start_task(p, &w.p2, team_task)
+            .await
+            .unwrap_err(),
+        AppError::Bad("err.bad_transition")
+    );
+    assert_eq!(
+        svc::tasks::task_page(p, &w.p2, team_task)
+            .await
+            .unwrap()
+            .status,
+        "in_progress",
+        "team status is shared"
+    );
     // link tasks need a valid link
     assert_eq!(
-        svc::tasks::create_submission(p, &w.p1, team_task, None, Some("text".into()), None).await.unwrap_err(),
+        svc::tasks::create_submission(p, &w.p1, team_task, None, Some("text".into()), None)
+            .await
+            .unwrap_err(),
         AppError::Bad("err.link_required")
     );
     assert_eq!(
-        svc::tasks::create_submission(p, &w.p1, team_task, Some("javascript:alert(1)".into()), None, None).await.unwrap_err(),
+        svc::tasks::create_submission(
+            p,
+            &w.p1,
+            team_task,
+            Some("javascript:alert(1)".into()),
+            None,
+            None
+        )
+        .await
+        .unwrap_err(),
         AppError::Bad("err.bad_url")
     );
-    let s1 = svc::tasks::create_submission(p, &w.p1, team_task, Some("https://docs.example/v1".into()), None, None).await.unwrap();
-    assert_eq!(svc::tasks::task_page(p, &w.p2, team_task).await.unwrap().status, "submitted");
+    let s1 = svc::tasks::create_submission(
+        p,
+        &w.p1,
+        team_task,
+        Some("https://docs.example/v1".into()),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
     assert_eq!(
-        svc::tasks::create_submission(p, &w.p2, team_task, Some("https://docs.example/v1b".into()), None, None).await.unwrap_err(),
+        svc::tasks::task_page(p, &w.p2, team_task)
+            .await
+            .unwrap()
+            .status,
+        "submitted"
+    );
+    assert_eq!(
+        svc::tasks::create_submission(
+            p,
+            &w.p2,
+            team_task,
+            Some("https://docs.example/v1b".into()),
+            None,
+            None
+        )
+        .await
+        .unwrap_err(),
         AppError::Bad("err.bad_transition")
     );
 
     // review: revise needs a comment; scores are validated against the rubric
-    let scores = |a: i32, b: i32| vec![ScoreInput { criterion_id: crit[0].0, score: a }, ScoreInput { criterion_id: crit[1].0, score: b }];
+    let scores = |a: i32, b: i32| {
+        vec![
+            ScoreInput {
+                criterion_id: crit[0].0,
+                score: a,
+            },
+            ScoreInput {
+                criterion_id: crit[1].0,
+                score: b,
+            },
+        ]
+    };
     assert_eq!(
-        svc::review::submit_review(p, &w.mentor, s1, scores(2, 2), "".into(), false).await.unwrap_err(),
+        svc::review::submit_review(p, &w.mentor, s1, scores(2, 2), "".into(), false)
+            .await
+            .unwrap_err(),
         AppError::Bad("err.comment_required")
     );
     assert_eq!(
-        svc::review::submit_review(p, &w.mentor, s1, scores(9, 2), "x".into(), false).await.unwrap_err(),
+        svc::review::submit_review(p, &w.mentor, s1, scores(9, 2), "x".into(), false)
+            .await
+            .unwrap_err(),
         AppError::Bad("err.score_range")
     );
     assert_eq!(
-        svc::review::submit_review(p, &w.mentor, s1, vec![ScoreInput { criterion_id: crit[0].0, score: 3 }], "x".into(), false)
-            .await
-            .unwrap_err(),
+        svc::review::submit_review(
+            p,
+            &w.mentor,
+            s1,
+            vec![ScoreInput {
+                criterion_id: crit[0].0,
+                score: 3
+            }],
+            "x".into(),
+            false
+        )
+        .await
+        .unwrap_err(),
         AppError::Bad("err.score_missing")
     );
-    svc::review::submit_review(p, &w.mentor, s1, scores(2, 2), "More evidence".into(), false).await.unwrap();
-    assert_eq!(svc::tasks::task_page(p, &w.p1, team_task).await.unwrap().status, "revise");
+    svc::review::submit_review(
+        p,
+        &w.mentor,
+        s1,
+        scores(2, 2),
+        "More evidence".into(),
+        false,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        svc::tasks::task_page(p, &w.p1, team_task)
+            .await
+            .unwrap()
+            .status,
+        "revise"
+    );
 
     // version 2 and acceptance
-    let s2 = svc::tasks::create_submission(p, &w.p2, team_task, Some("https://docs.example/v2".into()), None, None).await.unwrap();
+    let s2 = svc::tasks::create_submission(
+        p,
+        &w.p2,
+        team_task,
+        Some("https://docs.example/v2".into()),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
     let page = svc::tasks::task_page(p, &w.p1, team_task).await.unwrap();
     assert_eq!(page.submissions.len(), 2);
     assert_eq!(page.submissions[0].version, 2);
     assert_eq!(page.submissions[1].reviews[0].decision, "revise");
     // old version can no longer be reviewed
-    assert!(!svc::review::review_page(p, &w.mentor, s1).await.unwrap().can_review);
-    svc::review::submit_review(p, &w.mentor, s2, scores(5, 2), "Good".into(), true).await.unwrap();
-    assert_eq!(svc::tasks::task_page(p, &w.p1, team_task).await.unwrap().status, "accepted");
+    assert!(
+        !svc::review::review_page(p, &w.mentor, s1)
+            .await
+            .unwrap()
+            .can_review
+    );
+    svc::review::submit_review(p, &w.mentor, s2, scores(5, 2), "Good".into(), true)
+        .await
+        .unwrap();
     assert_eq!(
-        svc::tasks::create_submission(p, &w.p1, team_task, Some("https://docs.example/v3".into()), None, None).await.unwrap_err(),
+        svc::tasks::task_page(p, &w.p1, team_task)
+            .await
+            .unwrap()
+            .status,
+        "accepted"
+    );
+    assert_eq!(
+        svc::tasks::create_submission(
+            p,
+            &w.p1,
+            team_task,
+            Some("https://docs.example/v3".into()),
+            None,
+            None
+        )
+        .await
+        .unwrap_err(),
         AppError::Bad("err.bad_transition")
     );
 
@@ -500,7 +1040,11 @@ async fn task_submission_review_ranking_flow() {
     let b1 = row(w.p1.user_id);
     assert!((b1.quality - (2.0 * 0.8) / 3.0).abs() < 1e-9, "{b1:?}");
     assert_eq!((b1.on_time_hits, b1.on_time_n), (1, 2));
-    assert_eq!(row(w.p2.user_id).quality, b1.quality, "team mates share team task quality");
+    assert_eq!(
+        row(w.p2.user_id).quality,
+        b1.quality,
+        "team mates share team task quality"
+    );
     let b3 = row(w.p3.user_id);
     assert_eq!(b3.quality, 0.0);
     assert!(b1.score > b3.score);
@@ -512,29 +1056,74 @@ async fn task_submission_review_ranking_flow() {
     assert!((b1.xp_pts + b1.quality_pts + b1.on_time_pts + b1.demoday_pts - b1.score).abs() < 1e-9);
 
     // weights change the formula
-    svc::admin::set_weights(p, &w.coord, app::types::Weights { module_xp: 0.0, task_quality: 1.0, on_time: 0.0, demoday: 0.0 }).await.unwrap();
+    svc::admin::set_weights(
+        p,
+        &w.coord,
+        app::types::Weights {
+            module_xp: 0.0,
+            task_quality: 1.0,
+            on_time: 0.0,
+            demoday: 0.0,
+        },
+    )
+    .await
+    .unwrap();
     let r = svc::learn::ranking(p, &w.p1).await.unwrap();
-    let b1 = r.people.iter().find(|x| x.id == w.p1.user_id).unwrap().b.clone();
+    let b1 = r
+        .people
+        .iter()
+        .find(|x| x.id == w.p1.user_id)
+        .unwrap()
+        .b
+        .clone();
     assert!((b1.score - 100.0 * (1.6 / 3.0)).abs() < 1e-6);
     assert_eq!(
-        svc::admin::set_weights(p, &w.coord, app::types::Weights { module_xp: 0.0, task_quality: 0.0, on_time: 0.0, demoday: 0.0 }).await.unwrap_err(),
+        svc::admin::set_weights(
+            p,
+            &w.coord,
+            app::types::Weights {
+                module_xp: 0.0,
+                task_quality: 0.0,
+                on_time: 0.0,
+                demoday: 0.0
+            }
+        )
+        .await
+        .unwrap_err(),
         AppError::Bad("err.bad_weights")
     );
 
     // dashboard: overdue tasks flag both teams; csv export lists everyone
     let d = svc::admin::dashboard(p, &w.coord).await.unwrap();
-    assert!(d.at_risk.iter().any(|r| r.reason == "risk.overdue" && r.id == w.team_b));
+    assert!(d
+        .at_risk
+        .iter()
+        .any(|r| r.reason == "risk.overdue" && r.id == w.team_b));
     let csv = svc::admin::ranking_csv(p, &w.coord).await.unwrap();
     assert!(csv.starts_with("type,place,name"));
     assert_eq!(csv.lines().count(), 1 + 3 + 2);
     assert!(csv.contains("\"Aysel\""));
     // milestone gate needs the accepted task
-    let ms = svc::admin::create_milestone(p, &w.coord, "Gate", &[], &[team_task]).await.unwrap();
-    assert_eq!(svc::learn::approve_gate(p, &w.coord, ms, w.team_b).await.unwrap_err(), AppError::Bad("err.gate_blocked"));
-    svc::learn::approve_gate(p, &w.coord, ms, w.team_a).await.unwrap();
+    let ms = svc::admin::create_milestone(p, &w.coord, "Gate", &[], &[team_task])
+        .await
+        .unwrap();
+    assert_eq!(
+        svc::learn::approve_gate(p, &w.coord, ms, w.team_b)
+            .await
+            .unwrap_err(),
+        AppError::Bad("err.gate_blocked")
+    );
+    svc::learn::approve_gate(p, &w.coord, ms, w.team_a)
+        .await
+        .unwrap();
     let t = svc::learn::team_page(p, &w.p1, None).await.unwrap();
     assert_eq!(t.gates[0].state, "approved");
-    assert_eq!(svc::learn::approve_gate(p, &w.p1, ms, w.team_a).await.unwrap_err(), AppError::Forbidden);
+    assert_eq!(
+        svc::learn::approve_gate(p, &w.p1, ms, w.team_a)
+            .await
+            .unwrap_err(),
+        AppError::Forbidden
+    );
     let _ = late_task;
     db.drop().await;
 }
@@ -544,21 +1133,51 @@ async fn invites_and_archived_programmes() {
     let db = TestDb::new().await;
     let w = world(&db.pool, "inv").await;
     let p = &db.pool;
-    let code = svc::admin::create_invite(p, &w.coord, "participant", Some(w.team_b), 1).await.unwrap();
-    let info = svc::account::invite_info(p, &code.to_lowercase()).await.unwrap();
+    let code = svc::admin::create_invite(p, &w.coord, "participant", Some(w.team_b), 1)
+        .await
+        .unwrap();
+    let info = svc::account::invite_info(p, &code.to_lowercase())
+        .await
+        .unwrap();
     assert_eq!(info.team.as_deref(), Some("Beta"));
-    assert_eq!(svc::account::join(p, &code, "X", "inv-p1", PW).await.unwrap_err(), AppError::Conflict("err.username_taken"));
-    svc::account::join(p, &code, "Yeni", "inv-new", PW).await.unwrap();
-    assert_eq!(svc::account::join(p, &code, "Z", "inv-z", PW).await.unwrap_err(), AppError::NotFound, "max uses reached");
-    assert_eq!(svc::account::join(p, "NOPE", "Z", "inv-z", PW).await.unwrap_err(), AppError::NotFound);
+    assert_eq!(
+        svc::account::join(p, &code, "X", "inv-p1", PW)
+            .await
+            .unwrap_err(),
+        AppError::Conflict("err.username_taken")
+    );
+    svc::account::join(p, &code, "Yeni", "inv-new", PW)
+        .await
+        .unwrap();
+    assert_eq!(
+        svc::account::join(p, &code, "Z", "inv-z", PW)
+            .await
+            .unwrap_err(),
+        AppError::NotFound,
+        "max uses reached"
+    );
+    assert_eq!(
+        svc::account::join(p, "NOPE", "Z", "inv-z", PW)
+            .await
+            .unwrap_err(),
+        AppError::NotFound
+    );
     let n = ctx(p, "inv-new", PW).await;
-    assert_eq!(svc::learn::team_page(p, &n, None).await.unwrap().id, w.team_b);
+    assert_eq!(
+        svc::learn::team_page(p, &n, None).await.unwrap().id,
+        w.team_b
+    );
 
     // archived programme is read-only
-    svc::admin::set_program_status(p, &w.coord, w.program, true).await.unwrap();
+    svc::admin::set_program_status(p, &w.coord, w.program, true)
+        .await
+        .unwrap();
     let c = refresh(p, &w.coord).await;
     assert!(c.program_archived);
-    assert_eq!(svc::admin::add_track(p, &c, "x").await.unwrap_err(), AppError::Bad("err.archived"));
+    assert_eq!(
+        svc::admin::add_track(p, &c, "x").await.unwrap_err(),
+        AppError::Bad("err.archived")
+    );
     assert!(svc::admin::dashboard(p, &c).await.is_ok());
     let _ = (w.p1, w.root);
     db.drop().await;
@@ -574,16 +1193,29 @@ async fn demo_seed_builds_a_consistent_programme() {
     server::seed::seed(p, PW).await.unwrap();
     let c = ctx(p, "koordinator", PW).await;
     let d = svc::admin::dashboard(p, &c).await.unwrap();
-    assert_eq!((d.participants, d.teams, d.mentors, d.modules, d.tasks), (24, 6, 3, 12, 15));
+    assert_eq!(
+        (d.participants, d.teams, d.mentors, d.modules, d.tasks),
+        (24, 6, 3, 12, 15)
+    );
     let f = Facts::load(p, c.program_id.unwrap()).await.unwrap();
     assert_eq!(f.rank_people().len(), 24);
     let r = svc::learn::ranking(p, &c).await.unwrap();
-    assert!(r.people.windows(2).all(|w| w[0].b.score >= w[1].b.score - 1e-9));
+    assert!(r
+        .people
+        .windows(2)
+        .all(|w| w[0].b.score >= w[1].b.score - 1e-9));
     let m = ctx(p, "mentor.rauf", PW).await;
     let q = svc::review::review_queue(p, &m).await.unwrap();
     assert_eq!(q.teams.len(), 2);
     let part = ctx(p, "aysel.m", PW).await;
     assert!(svc::learn::home(p, &part).await.is_ok());
-    assert!(svc::learn::profile(p, &part, None).await.unwrap().skills.len() == 6);
+    assert!(
+        svc::learn::profile(p, &part, None)
+            .await
+            .unwrap()
+            .skills
+            .len()
+            == 6
+    );
     db.drop().await;
 }

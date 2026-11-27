@@ -87,10 +87,19 @@ pub fn TaskView() -> impl IntoView {
     let l = use_lang();
     let params = use_params_map();
     let query = use_query_map();
-    let id = move || params.read().get("id").and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
+    let id = move || {
+        params
+            .read()
+            .get("id")
+            .and_then(|s| s.parse::<i64>().ok())
+            .unwrap_or(0)
+    };
     let start = ServerAction::<StartTask>::new();
     let submit = ServerAction::<SubmitTask>::new();
-    let data = Resource::new(move || (id(), start.version().get(), submit.version().get()), |(id, ..)| get_task(id));
+    let data = Resource::new(
+        move || (id(), start.version().get(), submit.version().get()),
+        |(id, ..)| get_task(id),
+    );
     let upload_err = move || query.read().get("upload_error");
     view! {
         <AppFrame>
@@ -106,13 +115,21 @@ pub fn TaskView() -> impl IntoView {
     }
 }
 
-fn task_body(l: Lang, tp: TaskPage, start: ServerAction<StartTask>, submit: ServerAction<SubmitTask>, upload_err: Option<String>) -> impl IntoView {
+fn task_body(
+    l: Lang,
+    tp: TaskPage,
+    start: ServerAction<StartTask>,
+    submit: ServerAction<SubmitTask>,
+    upload_err: Option<String>,
+) -> impl IntoView {
     let task_id = tp.id;
     let kind = tp.submission_kind.clone();
     let assignee_key = format!("assign.{}", tp.assignee_kind);
     let sk_key = format!("sk.{}", tp.submission_kind);
     let status = tp.status.clone();
     let staff = tp.status.is_empty();
+    let is_submitted = tp.status == "submitted";
+    let is_accepted = tp.status == "accepted";
     view! {
         <p class="crumbs"><a href="/tasks">{t(l, "tasks.title")}</a></p>
         <PageHead title=tp.title.clone()>
@@ -191,6 +208,10 @@ fn task_body(l: Lang, tp: TaskPage, start: ServerAction<StartTask>, submit: Serv
                         .into_any()
                 } else if staff {
                     view! { <p class="muted">{t(l, "task.staff_view")}</p> }.into_any()
+                } else if is_submitted {
+                    view! { <p class="muted">{t(l, "task.waiting_review")}</p> }.into_any()
+                } else if is_accepted {
+                    view! { <p class="notice notice-ok">{t(l, "task.accepted_note")}</p> }.into_any()
                 } else {
                     view! { <p class="muted">{t(l, "task.no_submit")}</p> }.into_any()
                 }}

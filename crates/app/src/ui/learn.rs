@@ -1,6 +1,8 @@
 //! Participant pages: home, knowledge map, module, ranking.
 
-use super::{num1, pct, use_lang, ActionError, AppFrame, Bar, ErrorBox, Loading, PageHead, StatusBadge};
+use super::{
+    num1, pct, use_lang, ActionError, AppFrame, Bar, ErrorBox, Loading, PageHead, StatusBadge,
+};
 use crate::api::*;
 use crate::i18n::{t, Lang};
 use crate::svg;
@@ -11,10 +13,14 @@ use leptos_router::hooks::use_params_map;
 use std::collections::HashMap;
 
 #[component]
-pub fn TaskList(rows: Vec<TaskRow>, #[prop(optional)] empty_key: Option<&'static str>) -> impl IntoView {
+pub fn TaskList(
+    rows: Vec<TaskRow>,
+    #[prop(optional)] empty_key: Option<&'static str>,
+) -> impl IntoView {
     let l = use_lang();
     if rows.is_empty() {
-        return view! { <p class="muted">{t(l, empty_key.unwrap_or("tasks.empty"))}</p> }.into_any();
+        return view! { <p class="muted">{t(l, empty_key.unwrap_or("tasks.empty"))}</p> }
+            .into_any();
     }
     view! {
         <ul class="list tasklist">
@@ -238,13 +244,27 @@ pub fn MapView() -> impl IntoView {
 pub fn ModuleView() -> impl IntoView {
     let l = use_lang();
     let params = use_params_map();
-    let id = move || params.read().get("id").and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
+    let id = move || {
+        params
+            .read()
+            .get("id")
+            .and_then(|s| s.parse::<i64>().ok())
+            .unwrap_or(0)
+    };
     let mark = ServerAction::<MarkItem>::new();
     let complete = ServerAction::<CompleteModule>::new();
     let quiz = ServerAction::<SubmitQuiz>::new();
     let practical = ServerAction::<SubmitPractical>::new();
     let data = Resource::new(
-        move || (id(), mark.version().get(), complete.version().get(), quiz.version().get(), practical.version().get()),
+        move || {
+            (
+                id(),
+                mark.version().get(),
+                complete.version().get(),
+                quiz.version().get(),
+                practical.version().get(),
+            )
+        },
         |(id, ..)| get_module(id),
     );
     view! {
@@ -271,9 +291,24 @@ fn module_body(
 ) -> impl IntoView {
     let can = m.can_act;
     let module_id = m.id;
-    let learn_items: Vec<ItemDto> = m.items.iter().filter(|i| i.kind == "topic" || i.kind == "material").cloned().collect();
-    let quiz_items: Vec<ItemDto> = m.items.iter().filter(|i| i.kind == "quiz").cloned().collect();
-    let prac_items: Vec<ItemDto> = m.items.iter().filter(|i| i.kind == "practical").cloned().collect();
+    let learn_items: Vec<ItemDto> = m
+        .items
+        .iter()
+        .filter(|i| i.kind == "topic" || i.kind == "material")
+        .cloned()
+        .collect();
+    let quiz_items: Vec<ItemDto> = m
+        .items
+        .iter()
+        .filter(|i| i.kind == "quiz")
+        .cloned()
+        .collect();
+    let prac_items: Vec<ItemDto> = m
+        .items
+        .iter()
+        .filter(|i| i.kind == "practical")
+        .cloned()
+        .collect();
     let n_q = quiz_items.len();
     let answers = RwSignal::new(vec![None::<usize>; n_q]);
     let all_marked = learn_items.iter().all(|i| i.marked);
@@ -475,7 +510,12 @@ pub fn RankingView() -> impl IntoView {
 }
 
 #[component]
-pub fn RankTable(rows: Vec<RankRow>, highlight: Option<i64>, link: &'static str, show_team: bool) -> impl IntoView {
+pub fn RankTable(
+    rows: Vec<RankRow>,
+    highlight: Option<i64>,
+    link: &'static str,
+    show_team: bool,
+) -> impl IntoView {
     let l = use_lang();
     view! {
         <div class="tablescroll">

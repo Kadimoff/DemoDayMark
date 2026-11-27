@@ -191,7 +191,12 @@ pub fn layers(modules: &[i64], prereqs: &[(i64, i64)]) -> HashMap<i64, usize> {
         }
         let d = req
             .get(&n)
-            .map(|ps| ps.iter().map(|p| depth(*p, req, memo, path) + 1).max().unwrap_or(0))
+            .map(|ps| {
+                ps.iter()
+                    .map(|p| depth(*p, req, memo, path) + 1)
+                    .max()
+                    .unwrap_or(0)
+            })
             .unwrap_or(0);
         path.remove(&n);
         memo.insert(n, d);
@@ -240,7 +245,11 @@ mod tests {
         );
         assert_eq!(s[&2], ModuleState::Pending);
         assert_eq!(s[&3], ModuleState::Locked, "pending is not done");
-        let s = module_states(&[1, 2, 3], &p, &prog(&[(1, Stored::Done), (2, Stored::Done)]));
+        let s = module_states(
+            &[1, 2, 3],
+            &p,
+            &prog(&[(1, Stored::Done), (2, Stored::Done)]),
+        );
         assert_eq!(s[&3], ModuleState::Open);
     }
 
@@ -275,12 +284,30 @@ mod tests {
 
     #[test]
     fn completion_rules() {
-        assert_eq!(completion_after_check(CheckKind::None, true, None, false), Some(Stored::Done));
-        assert_eq!(completion_after_check(CheckKind::None, false, None, false), None);
-        assert_eq!(completion_after_check(CheckKind::Quiz, true, Some(0.5), false), None);
-        assert_eq!(completion_after_check(CheckKind::Quiz, false, Some(0.8), false), Some(Stored::Done));
-        assert_eq!(completion_after_check(CheckKind::Practical, true, None, true), Some(Stored::Pending));
-        assert_eq!(completion_after_check(CheckKind::Practical, true, None, false), None);
+        assert_eq!(
+            completion_after_check(CheckKind::None, true, None, false),
+            Some(Stored::Done)
+        );
+        assert_eq!(
+            completion_after_check(CheckKind::None, false, None, false),
+            None
+        );
+        assert_eq!(
+            completion_after_check(CheckKind::Quiz, true, Some(0.5), false),
+            None
+        );
+        assert_eq!(
+            completion_after_check(CheckKind::Quiz, false, Some(0.8), false),
+            Some(Stored::Done)
+        );
+        assert_eq!(
+            completion_after_check(CheckKind::Practical, true, None, true),
+            Some(Stored::Pending)
+        );
+        assert_eq!(
+            completion_after_check(CheckKind::Practical, true, None, false),
+            None
+        );
         assert_eq!(CheckKind::from_code("quiz"), CheckKind::Quiz);
         assert_eq!(CheckKind::from_code("???"), CheckKind::None);
     }

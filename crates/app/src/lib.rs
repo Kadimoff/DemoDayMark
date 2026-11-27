@@ -27,8 +27,12 @@ pub fn shell_prefs() -> (String, String) {
     if let Some(a) = ssr::auth_opt() {
         return (a.lang, a.theme);
     }
-    let lang = ssr::request_cookie("lang").filter(|l| l == "en").unwrap_or_else(|| "az".into());
-    let theme = ssr::request_cookie("theme").filter(|t| t == "dark").unwrap_or_else(|| "light".into());
+    let lang = ssr::request_cookie("lang")
+        .filter(|l| l == "en")
+        .unwrap_or_else(|| "az".into());
+    let theme = ssr::request_cookie("theme")
+        .filter(|t| t == "dark")
+        .unwrap_or_else(|| "light".into());
     (lang, theme)
 }
 

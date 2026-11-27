@@ -16,7 +16,11 @@ pub enum RubricError {
     /// A criterion of the rubric has no score.
     Missing(i64),
     /// A score is outside `0..=max`.
-    OutOfRange { criterion: i64, score: i32, max: i32 },
+    OutOfRange {
+        criterion: i64,
+        score: i32,
+        max: i32,
+    },
     /// A score refers to a criterion that is not part of the rubric.
     Unknown(i64),
     /// The rubric has no usable criteria (no positive weight / max).
@@ -63,8 +67,16 @@ mod tests {
 
     fn crit() -> Vec<Criterion> {
         vec![
-            Criterion { id: 1, max_score: 5, weight: 2.0 },
-            Criterion { id: 2, max_score: 10, weight: 1.0 },
+            Criterion {
+                id: 1,
+                max_score: 5,
+                weight: 2.0,
+            },
+            Criterion {
+                id: 2,
+                max_score: 10,
+                weight: 1.0,
+            },
         ]
     }
 
@@ -108,7 +120,11 @@ mod tests {
     #[test]
     fn empty_rubric_rejected() {
         assert_eq!(aggregate(&[], &[]), Err(RubricError::Empty));
-        let zero = vec![Criterion { id: 1, max_score: 5, weight: 0.0 }];
+        let zero = vec![Criterion {
+            id: 1,
+            max_score: 5,
+            weight: 0.0,
+        }];
         assert_eq!(aggregate(&zero, &[(1, 2)]), Err(RubricError::Empty));
     }
 }

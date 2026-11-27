@@ -124,7 +124,12 @@ fn nav_items(me: &Me) -> Vec<(&'static str, &'static str)> {
             ("/ranking", "nav.ranking"),
             ("/admin/programs", "nav.programs"),
         ],
-        "mentor" => vec![("/review", "nav.review"), ("/map", "nav.map"), ("/ranking", "nav.ranking"), ("/profile", "nav.profile")],
+        "mentor" => vec![
+            ("/review", "nav.review"),
+            ("/map", "nav.map"),
+            ("/ranking", "nav.ranking"),
+            ("/profile", "nav.profile"),
+        ],
         _ => vec![
             ("/home", "nav.home"),
             ("/map", "nav.map"),
@@ -221,7 +226,11 @@ pub fn hard_go(path: &str) {
 
 /// Section header with optional right-side content.
 #[component]
-pub fn PageHead(#[prop(into)] title: String, #[prop(optional, into)] sub: String, #[prop(optional)] children: Option<Children>) -> impl IntoView {
+pub fn PageHead(
+    #[prop(into)] title: String,
+    #[prop(optional, into)] sub: String,
+    #[prop(optional)] children: Option<Children>,
+) -> impl IntoView {
     view! {
         <div class="pagehead">
             <div>

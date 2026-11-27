@@ -1,6 +1,8 @@
 //! Server-only code: state, auth context, errors, data services.
 
 pub mod auth;
+// row tuples from `query_as` are intentionally inline
+#[allow(clippy::type_complexity)]
 pub mod svc;
 
 use axum_like::*;
@@ -138,5 +140,7 @@ pub fn set_cookie(value: String) {
 }
 
 pub fn cookie_secure() -> bool {
-    std::env::var("COOKIE_SECURE").map(|v| v == "1").unwrap_or(false)
+    std::env::var("COOKIE_SECURE")
+        .map(|v| v == "1")
+        .unwrap_or(false)
 }

@@ -87,10 +87,11 @@ fn stored(s: &str) -> Stored {
 
 impl Facts {
     pub async fn load(pool: &PgPool, program_id: i64) -> AppResult<Facts> {
-        let (weights,): (serde_json::Value,) = sqlx::query_as("select weights from programs where id = $1")
-            .bind(program_id)
-            .fetch_one(pool)
-            .await?;
+        let (weights,): (serde_json::Value,) =
+            sqlx::query_as("select weights from programs where id = $1")
+                .bind(program_id)
+                .fetch_one(pool)
+                .await?;
         let weights: Weights = serde_json::from_value(weights).unwrap_or_default();
 
         let modules: Vec<(i64, i64, String, i32)> = sqlx::query_as(
@@ -176,7 +177,12 @@ impl Facts {
             weights,
             modules: modules
                 .into_iter()
-                .map(|(id, track_id, title, xp)| ModFact { id, track_id, title, xp })
+                .map(|(id, track_id, title, xp)| ModFact {
+                    id,
+                    track_id,
+                    title,
+                    xp,
+                })
                 .collect(),
             prereqs,
             progress: progress
@@ -188,15 +194,17 @@ impl Facts {
             team_of: tm.into_iter().collect(),
             tasks: tasks
                 .into_iter()
-                .map(|(id, title, kind, team_id, user_id, due_at, weight)| TaskFact {
-                    id,
-                    title,
-                    kind,
-                    team_id,
-                    user_id,
-                    due_at,
-                    weight,
-                })
+                .map(
+                    |(id, title, kind, team_id, user_id, due_at, weight)| TaskFact {
+                        id,
+                        title,
+                        kind,
+                        team_id,
+                        user_id,
+                        due_at,
+                        weight,
+                    },
+                )
                 .collect(),
             subs: HashMap::new(),
             last_activity: act.into_iter().collect(),
@@ -210,7 +218,9 @@ impl Facts {
         }
         let mut sub_owner: HashMap<i64, (i64, Owner)> = HashMap::new();
         for (sid, task, team, user, version, at) in subs {
-            let Some(owner) = Owner::from_cols(team, user) else { continue };
+            let Some(owner) = Owner::from_cols(team, user) else {
+                continue;
+            };
             sub_owner.insert(sid, (task, owner));
             let e = f.subs.entry((task, owner)).or_default();
             if e.first_at.is_none() {
@@ -267,7 +277,9 @@ impl Facts {
     pub fn owner_for_user(&self, t: &TaskFact, user: i64) -> Option<Owner> {
         let team = self.team_of.get(&user).copied();
         match t.kind.as_str() {
-            "team" => (t.team_id.is_some() && t.team_id == team).then(|| Owner::Team(t.team_id.unwrap())),
+            "team" => {
+                (t.team_id.is_some() && t.team_id == team).then(|| Owner::Team(t.team_id.unwrap()))
+            }
             "user" => (t.user_id == Some(user)).then_some(Owner::User(user)),
             _ => Some(team.map(Owner::Team).unwrap_or(Owner::User(user))),
         }
@@ -298,7 +310,9 @@ impl Facts {
             None => TaskStatus::Assigned,
             Some(s) => derive_status(
                 s.started,
-                s.latest_id.map(|_| LatestSubmission { decision: s.latest_decision }),
+                s.latest_id.map(|_| LatestSubmission {
+                    decision: s.latest_decision,
+                }),
             ),
         }
     }
@@ -317,13 +331,22 @@ impl Facts {
         Input {
             xp_earned: self.xp_of(user),
             xp_total: self.xp_total(),
-            tasks: self.tasks_for_user(user).into_iter().map(|(t, o)| self.outcome(t, o)).collect(),
+            tasks: self
+                .tasks_for_user(user)
+                .into_iter()
+                .map(|(t, o)| self.outcome(t, o))
+                .collect(),
             demoday: None,
         }
     }
 
     pub fn members_of(&self, team: i64) -> Vec<i64> {
-        let mut v: Vec<i64> = self.team_of.iter().filter(|(_, t)| **t == team).map(|(u, _)| *u).collect();
+        let mut v: Vec<i64> = self
+            .team_of
+            .iter()
+            .filter(|(_, t)| **t == team)
+            .map(|(u, _)| *u)
+            .collect();
         v.sort();
         v
     }
@@ -337,7 +360,11 @@ impl Facts {
         Input {
             xp_earned: members.iter().map(|u| self.xp_of(*u)).sum(),
             xp_total: self.xp_total() * members.len().max(1) as i64,
-            tasks: self.tasks_for_team(team).into_iter().map(|(t, o)| self.outcome(t, o)).collect(),
+            tasks: self
+                .tasks_for_team(team)
+                .into_iter()
+                .map(|(t, o)| self.outcome(t, o))
+                .collect(),
             demoday: None,
         }
     }

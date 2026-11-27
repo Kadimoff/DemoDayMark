@@ -24,13 +24,21 @@ pub fn module_contrib(xp: i64, weights: &[(i64, f64)], done: bool) -> Vec<Contri
         .filter(|(_, w)| *w > 0.0)
         .map(|(s, w)| {
             let max = xp.max(0) as f64 * w;
-            Contribution { skill_id: *s, max, earned: if done { max } else { 0.0 } }
+            Contribution {
+                skill_id: *s,
+                max,
+                earned: if done { max } else { 0.0 },
+            }
         })
         .collect()
 }
 
 /// Contributions of a task: earned in proportion to the review quality.
-pub fn task_contrib(task_weight: f64, weights: &[(i64, f64)], quality: Option<f64>) -> Vec<Contribution> {
+pub fn task_contrib(
+    task_weight: f64,
+    weights: &[(i64, f64)],
+    quality: Option<f64>,
+) -> Vec<Contribution> {
     let tw = if task_weight > 0.0 { task_weight } else { 0.0 };
     weights
         .iter()
@@ -38,7 +46,11 @@ pub fn task_contrib(task_weight: f64, weights: &[(i64, f64)], quality: Option<f6
         .map(|(s, w)| {
             let max = TASK_SKILL_POINTS * tw * w;
             let q = quality.unwrap_or(0.0).clamp(0.0, 1.0);
-            Contribution { skill_id: *s, max, earned: max * q }
+            Contribution {
+                skill_id: *s,
+                max,
+                earned: max * q,
+            }
         })
         .collect()
 }
@@ -58,7 +70,14 @@ pub fn profile(skills: &[i64], contribs: &[Contribution]) -> BTreeMap<i64, f64> 
         .iter()
         .map(|s| {
             let m = max[s];
-            (*s, if m > 0.0 { (100.0 * got[s] / m).clamp(0.0, 100.0) } else { 0.0 })
+            (
+                *s,
+                if m > 0.0 {
+                    (100.0 * got[s] / m).clamp(0.0, 100.0)
+                } else {
+                    0.0
+                },
+            )
         })
         .collect()
 }

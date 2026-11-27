@@ -67,7 +67,11 @@ mod tests {
 
     #[test]
     fn blocked_until_half_team_done() {
-        let mut f = GateFacts { module_done_counts: vec![1], team_size: 4, ..Default::default() };
+        let mut f = GateFacts {
+            module_done_counts: vec![1],
+            team_size: 4,
+            ..Default::default()
+        };
         assert_eq!(gate_state(&f), GateState::Blocked);
         assert_eq!(gate_progress(&f), 0.0);
         f.module_done_counts = vec![2];
@@ -89,7 +93,10 @@ mod tests {
 
     #[test]
     fn approved_wins_and_empty_gate_ready() {
-        let f = GateFacts { approved: true, ..Default::default() };
+        let f = GateFacts {
+            approved: true,
+            ..Default::default()
+        };
         assert_eq!(gate_state(&f), GateState::Approved);
         let f = GateFacts::default();
         assert_eq!(gate_state(&f), GateState::Ready);
@@ -98,7 +105,11 @@ mod tests {
 
     #[test]
     fn single_member_team_needs_one() {
-        let f = GateFacts { module_done_counts: vec![1], team_size: 1, ..Default::default() };
+        let f = GateFacts {
+            module_done_counts: vec![1],
+            team_size: 1,
+            ..Default::default()
+        };
         assert_eq!(gate_state(&f), GateState::Ready);
     }
 }

@@ -3,6 +3,8 @@
 //! with submissions and reviews in mixed states. Times are relative to "now"
 //! so the screens always look current.
 
+#![allow(clippy::type_complexity)]
+
 use app::ssr::auth::hash_password;
 use app::ssr::svc::admin::DEFAULT_SKILLS;
 use chrono::{Duration, Utc};
@@ -17,7 +19,10 @@ pub const DEMO_ORG_SLUG: &str = "asoiu-demo";
 struct Lcg(u64);
 impl Lcg {
     fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         self.0 >> 33
     }
     fn below(&mut self, n: u64) -> u64 {
@@ -40,7 +45,14 @@ pub async fn reset(pool: &PgPool) -> R<()> {
     Ok(())
 }
 
-async fn user(pool: &PgPool, org: Option<i64>, username: &str, name: &str, hash: &str, role: &str) -> R<i64> {
+async fn user(
+    pool: &PgPool,
+    org: Option<i64>,
+    username: &str,
+    name: &str,
+    hash: &str,
+    role: &str,
+) -> R<i64> {
     let (id,): (i64,) = sqlx::query_as(
         "insert into users (org_id, username, full_name, password_hash, role, is_root) values ($1, $2, $3, $4, $5, $6) returning id",
     )
@@ -66,7 +78,15 @@ async fn member(pool: &PgPool, program: i64, user: i64, role: &str) -> R<()> {
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn log(pool: &PgPool, org: i64, program: i64, user: i64, kind: &str, subject: &str, days_ago: f64) -> R<()> {
+async fn log(
+    pool: &PgPool,
+    org: i64,
+    program: i64,
+    user: i64,
+    kind: &str,
+    subject: &str,
+    days_ago: f64,
+) -> R<()> {
     sqlx::query(
         "insert into activity_log (org_id, program_id, user_id, kind, subject, created_at)
          values ($1, $2, $3, $4, $5, now() - make_interval(secs => $6))",
@@ -163,12 +183,30 @@ const TEAMS: &[(&str, u64)] = &[
 ];
 
 const PEOPLE: &[(&str, &str)] = &[
-    ("aysel.m", "Aysel Məmmədli"), ("cavid.h", "Cavid Hüseynov"), ("nərmin.q", "Nərmin Qasımova"), ("elvin.a", "Elvin Abbasov"),
-    ("ləman.r", "Ləman Rzayeva"), ("orxan.s", "Orxan Səfərli"), ("günay.i", "Günay İsmayılova"), ("murad.k", "Murad Kərimov"),
-    ("səbinə.n", "Səbinə Nəsirova"), ("rəşad.b", "Rəşad Babayev"), ("fidan.ə", "Fidan Əhmədova"), ("tural.m", "Tural Mirzəyev"),
-    ("zəhra.c", "Zəhra Cəfərova"), ("kamran.v", "Kamran Vəliyev"), ("aynur.h", "Aynur Həsənli"), ("emil.z", "Emil Zeynalov"),
-    ("nigar.t", "Nigar Tağıyeva"), ("samir.ə", "Samir Əliyev"), ("lalə.p", "Lalə Paşayeva"), ("ramin.d", "Ramin Dadaşov"),
-    ("könül.s", "Könül Süleymanova"), ("vüsal.o", "Vüsal Orucov"), ("aytən.x", "Aytən Xəlilova"), ("fərid.y", "Fərid Yusifov"),
+    ("aysel.m", "Aysel Məmmədli"),
+    ("cavid.h", "Cavid Hüseynov"),
+    ("nərmin.q", "Nərmin Qasımova"),
+    ("elvin.a", "Elvin Abbasov"),
+    ("ləman.r", "Ləman Rzayeva"),
+    ("orxan.s", "Orxan Səfərli"),
+    ("günay.i", "Günay İsmayılova"),
+    ("murad.k", "Murad Kərimov"),
+    ("səbinə.n", "Səbinə Nəsirova"),
+    ("rəşad.b", "Rəşad Babayev"),
+    ("fidan.ə", "Fidan Əhmədova"),
+    ("tural.m", "Tural Mirzəyev"),
+    ("zəhra.c", "Zəhra Cəfərova"),
+    ("kamran.v", "Kamran Vəliyev"),
+    ("aynur.h", "Aynur Həsənli"),
+    ("emil.z", "Emil Zeynalov"),
+    ("nigar.t", "Nigar Tağıyeva"),
+    ("samir.ə", "Samir Əliyev"),
+    ("lalə.p", "Lalə Paşayeva"),
+    ("ramin.d", "Ramin Dadaşov"),
+    ("könül.s", "Könül Süleymanova"),
+    ("vüsal.o", "Vüsal Orucov"),
+    ("aytən.x", "Aytən Xəlilova"),
+    ("fərid.y", "Fərid Yusifov"),
 ];
 
 fn ascii_username(u: &str) -> String {
@@ -198,21 +236,156 @@ struct TaskSpec {
 }
 
 const TASKS: &[TaskSpec] = &[
-    TaskSpec { title: "Komanda razılaşması", desc: "Rollar, görüş vaxtları və qərar qaydası bir səhifədə.", target: "all", due_days: -45, weight: 0.5, rubric: None, kind: "text", skills: &[("team", 1.0)] },
-    TaskSpec { title: "Problem bəyanatı", desc: "Şablon üzrə problem bəyanatı və onu təsdiqləyən 3 fakt.", target: "all", due_days: -38, weight: 1.0, rubric: Some(0), kind: "any", skills: &[("product", 1.0)] },
-    TaskSpec { title: "10 müştəri müsahibəsi", desc: "Müsahibə qeydləri və nəticə cədvəli (link).", target: "all", due_days: -27, weight: 2.0, rubric: Some(0), kind: "link", skills: &[("product", 1.0), ("team", 0.5)] },
-    TaskSpec { title: "Rəqib analizi", desc: "5 rəqib, onların qiyməti və zəif tərəfləri.", target: "all", due_days: -19, weight: 1.0, rubric: Some(0), kind: "any", skills: &[("business", 1.0)] },
-    TaskSpec { title: "Dəyər təklifi kanvası", desc: "Doldurulmuş kanvas və bir cümləlik dəyər təklifi.", target: "all", due_days: -11, weight: 1.0, rubric: Some(0), kind: "any", skills: &[("product", 0.5), ("business", 0.5)] },
-    TaskSpec { title: "MVP planı", desc: "Hipotez, metrik, MVP növü və 2 həftəlik plan.", target: "all", due_days: -3, weight: 2.0, rubric: Some(1), kind: "any", skills: &[("product", 0.5), ("tech", 1.0)] },
-    TaskSpec { title: "MVP demo videosu", desc: "2 dəqiqəlik ekran videosu: istifadəçi yolu əvvəldən sona.", target: "all", due_days: 4, weight: 2.0, rubric: Some(1), kind: "link", skills: &[("tech", 1.0), ("pitch", 0.5)] },
-    TaskSpec { title: "Pitch deck v1", desc: "10 slayd: problem, həll, bazar, model, komanda, istək.", target: "all", due_days: 12, weight: 2.0, rubric: Some(0), kind: "any", skills: &[("pitch", 1.0), ("business", 0.5)] },
-    TaskSpec { title: "Bazar ölçüsü (TAM, SAM, SOM)", desc: "Hesablama mənbələri ilə.", target: "all", due_days: 20, weight: 1.0, rubric: Some(0), kind: "any", skills: &[("business", 1.0), ("data_ai", 0.25)] },
-    TaskSpec { title: "Maliyyə modeli", desc: "12 aylıq gəlir və xərc proqnozu.", target: "team:0", due_days: 6, weight: 1.5, rubric: Some(0), kind: "any", skills: &[("business", 1.0)] },
-    TaskSpec { title: "Landing səhifəsi", desc: "Gözləmə siyahısı olan landing və ilk ziyarət rəqəmləri.", target: "team:2", due_days: -5, weight: 1.0, rubric: Some(1), kind: "link", skills: &[("tech", 1.0), ("product", 0.5)] },
-    TaskSpec { title: "Sahə müşahidəsi", desc: "2 fermer təsərrüfatında müşahidə və fotolar.", target: "team:3", due_days: -8, weight: 1.0, rubric: Some(0), kind: "any", skills: &[("product", 1.0)] },
-    TaskSpec { title: "İstifadəçi testi hesabatı", desc: "5 test sessiyasının nəticələri.", target: "team:4", due_days: 8, weight: 1.0, rubric: Some(1), kind: "any", skills: &[("product", 0.5), ("data_ai", 0.5)] },
-    TaskSpec { title: "AI agent prototipi", desc: "Komandanız üçün bir işi avtomatlaşdıran agent.", target: "user:0", due_days: 3, weight: 1.0, rubric: Some(1), kind: "any", skills: &[("data_ai", 1.0), ("tech", 0.5)] },
-    TaskSpec { title: "Fərdi refleksiya: 1-ci ay", desc: "Nə öyrəndiniz, nə çətin oldu, növbəti ay üçün bir hədəf.", target: "user:5", due_days: -20, weight: 0.5, rubric: None, kind: "text", skills: &[("team", 1.0)] },
+    TaskSpec {
+        title: "Komanda razılaşması",
+        desc: "Rollar, görüş vaxtları və qərar qaydası bir səhifədə.",
+        target: "all",
+        due_days: -45,
+        weight: 0.5,
+        rubric: None,
+        kind: "text",
+        skills: &[("team", 1.0)],
+    },
+    TaskSpec {
+        title: "Problem bəyanatı",
+        desc: "Şablon üzrə problem bəyanatı və onu təsdiqləyən 3 fakt.",
+        target: "all",
+        due_days: -38,
+        weight: 1.0,
+        rubric: Some(0),
+        kind: "any",
+        skills: &[("product", 1.0)],
+    },
+    TaskSpec {
+        title: "10 müştəri müsahibəsi",
+        desc: "Müsahibə qeydləri və nəticə cədvəli (link).",
+        target: "all",
+        due_days: -27,
+        weight: 2.0,
+        rubric: Some(0),
+        kind: "link",
+        skills: &[("product", 1.0), ("team", 0.5)],
+    },
+    TaskSpec {
+        title: "Rəqib analizi",
+        desc: "5 rəqib, onların qiyməti və zəif tərəfləri.",
+        target: "all",
+        due_days: -19,
+        weight: 1.0,
+        rubric: Some(0),
+        kind: "any",
+        skills: &[("business", 1.0)],
+    },
+    TaskSpec {
+        title: "Dəyər təklifi kanvası",
+        desc: "Doldurulmuş kanvas və bir cümləlik dəyər təklifi.",
+        target: "all",
+        due_days: -11,
+        weight: 1.0,
+        rubric: Some(0),
+        kind: "any",
+        skills: &[("product", 0.5), ("business", 0.5)],
+    },
+    TaskSpec {
+        title: "MVP planı",
+        desc: "Hipotez, metrik, MVP növü və 2 həftəlik plan.",
+        target: "all",
+        due_days: -3,
+        weight: 2.0,
+        rubric: Some(1),
+        kind: "any",
+        skills: &[("product", 0.5), ("tech", 1.0)],
+    },
+    TaskSpec {
+        title: "MVP demo videosu",
+        desc: "2 dəqiqəlik ekran videosu: istifadəçi yolu əvvəldən sona.",
+        target: "all",
+        due_days: 4,
+        weight: 2.0,
+        rubric: Some(1),
+        kind: "link",
+        skills: &[("tech", 1.0), ("pitch", 0.5)],
+    },
+    TaskSpec {
+        title: "Pitch deck v1",
+        desc: "10 slayd: problem, həll, bazar, model, komanda, istək.",
+        target: "all",
+        due_days: 12,
+        weight: 2.0,
+        rubric: Some(0),
+        kind: "any",
+        skills: &[("pitch", 1.0), ("business", 0.5)],
+    },
+    TaskSpec {
+        title: "Bazar ölçüsü (TAM, SAM, SOM)",
+        desc: "Hesablama mənbələri ilə.",
+        target: "all",
+        due_days: 20,
+        weight: 1.0,
+        rubric: Some(0),
+        kind: "any",
+        skills: &[("business", 1.0), ("data_ai", 0.25)],
+    },
+    TaskSpec {
+        title: "Maliyyə modeli",
+        desc: "12 aylıq gəlir və xərc proqnozu.",
+        target: "team:0",
+        due_days: 6,
+        weight: 1.5,
+        rubric: Some(0),
+        kind: "any",
+        skills: &[("business", 1.0)],
+    },
+    TaskSpec {
+        title: "Landing səhifəsi",
+        desc: "Gözləmə siyahısı olan landing və ilk ziyarət rəqəmləri.",
+        target: "team:2",
+        due_days: -5,
+        weight: 1.0,
+        rubric: Some(1),
+        kind: "link",
+        skills: &[("tech", 1.0), ("product", 0.5)],
+    },
+    TaskSpec {
+        title: "Sahə müşahidəsi",
+        desc: "2 fermer təsərrüfatında müşahidə və fotolar.",
+        target: "team:3",
+        due_days: -8,
+        weight: 1.0,
+        rubric: Some(0),
+        kind: "any",
+        skills: &[("product", 1.0)],
+    },
+    TaskSpec {
+        title: "İstifadəçi testi hesabatı",
+        desc: "5 test sessiyasının nəticələri.",
+        target: "team:4",
+        due_days: 8,
+        weight: 1.0,
+        rubric: Some(1),
+        kind: "any",
+        skills: &[("product", 0.5), ("data_ai", 0.5)],
+    },
+    TaskSpec {
+        title: "AI agent prototipi",
+        desc: "Komandanız üçün bir işi avtomatlaşdıran agent.",
+        target: "user:0",
+        due_days: 3,
+        weight: 1.0,
+        rubric: Some(1),
+        kind: "any",
+        skills: &[("data_ai", 1.0), ("tech", 0.5)],
+    },
+    TaskSpec {
+        title: "Fərdi refleksiya: 1-ci ay",
+        desc: "Nə öyrəndiniz, nə çətin oldu, növbəti ay üçün bir hədəf.",
+        target: "user:5",
+        due_days: -20,
+        weight: 0.5,
+        rubric: None,
+        kind: "text",
+        skills: &[("team", 1.0)],
+    },
 ];
 
 const COMMENTS_OK: &[&str] = &[
@@ -242,12 +415,21 @@ pub async fn seed(pool: &PgPool, password: &str) -> R<i64> {
     let now = Utc::now();
     let days = |d: f64| now - Duration::seconds((d * 86400.0) as i64);
 
-    let (org,): (i64,) = sqlx::query_as("insert into orgs (slug, name) values ($1, $2) returning id")
-        .bind(DEMO_ORG_SLUG)
-        .bind("ASOİU İnkubasiya Mərkəzi (demo)")
-        .fetch_one(pool)
-        .await?;
-    let coord = user(pool, Some(org), "koordinator", "Leyla Məmmədova", &hash, "coordinator").await?;
+    let (org,): (i64,) =
+        sqlx::query_as("insert into orgs (slug, name) values ($1, $2) returning id")
+            .bind(DEMO_ORG_SLUG)
+            .bind("ASOİU İnkubasiya Mərkəzi (demo)")
+            .fetch_one(pool)
+            .await?;
+    let coord = user(
+        pool,
+        Some(org),
+        "koordinator",
+        "Leyla Məmmədova",
+        &hash,
+        "coordinator",
+    )
+    .await?;
     let (prog,): (i64,) = sqlx::query_as(
         "insert into programs (org_id, name, kind, starts_on, ends_on, created_at)
          values ($1, 'Startap İnkubasiyası 2026 Payiz', 'incubation', (now() - interval '50 days')::date,
@@ -276,7 +458,14 @@ pub async fn seed(pool: &PgPool, password: &str) -> R<i64> {
 
     // tracks and modules
     let mut track_ids = Vec::new();
-    for (i, (name, color)) in [("Startap əsasları", "a"), ("Məhsul və MVP", "b"), ("AI alətləri", "c")].iter().enumerate() {
+    for (i, (name, color)) in [
+        ("Startap əsasları", "a"),
+        ("Məhsul və MVP", "b"),
+        ("AI alətləri", "c"),
+    ]
+    .iter()
+    .enumerate()
+    {
         let (id,): (i64,) = sqlx::query_as(
             "insert into tracks (program_id, name, color, position) values ($1, $2, $3, $4) returning id",
         )
@@ -308,7 +497,11 @@ pub async fn seed(pool: &PgPool, password: &str) -> R<i64> {
         let mut pos = 0;
         for (title, body) in m.topics {
             pos += 1;
-            let kind = if title.starts_with("Material") { "material" } else { "topic" };
+            let kind = if title.starts_with("Material") {
+                "material"
+            } else {
+                "topic"
+            };
             let url = (kind == "material").then_some("https://qr.munsif.im/");
             sqlx::query("insert into module_items (module_id, kind, title, body, url, position) values ($1, $2, $3, $4, $5, $6)")
                 .bind(id)
@@ -361,7 +554,11 @@ pub async fn seed(pool: &PgPool, password: &str) -> R<i64> {
 
     // mentors
     let mut mentors = Vec::new();
-    for (u, n) in [("mentor.rauf", "Rauf Həsənov"), ("mentor.nigar", "Nigar Əliyeva"), ("mentor.tural", "Tural Quliyev")] {
+    for (u, n) in [
+        ("mentor.rauf", "Rauf Həsənov"),
+        ("mentor.nigar", "Nigar Əliyeva"),
+        ("mentor.tural", "Tural Quliyev"),
+    ] {
         let id = user(pool, Some(org), u, n, &hash, "mentor").await?;
         member(pool, prog, id, "mentor").await?;
         mentors.push(id);
@@ -379,12 +576,14 @@ pub async fn seed(pool: &PgPool, password: &str) -> R<i64> {
         .fetch_one(pool)
         .await?;
         teams.push(tid);
-        sqlx::query("insert into mentor_assignments (program_id, mentor_id, team_id) values ($1, $2, $3)")
-            .bind(prog)
-            .bind(mentors[ti / 2])
-            .bind(tid)
-            .execute(pool)
-            .await?;
+        sqlx::query(
+            "insert into mentor_assignments (program_id, mentor_id, team_id) values ($1, $2, $3)",
+        )
+        .bind(prog)
+        .bind(mentors[ti / 2])
+        .bind(tid)
+        .execute(pool)
+        .await?;
         for k in 0..4 {
             let (u, n) = PEOPLE[ti * 4 + k];
             let uid = user(pool, Some(org), &ascii_username(u), n, &hash, "participant").await?;
@@ -396,19 +595,34 @@ pub async fn seed(pool: &PgPool, password: &str) -> R<i64> {
                 .await?;
             let s = (*strength as i64 + rng.below(21) as i64 - 10).clamp(10, 100) as u64;
             people.push((uid, n.to_string(), ti, s));
-            log(pool, org, prog, uid, "joined", n, 47.0 - rng.below(3) as f64).await?;
+            log(
+                pool,
+                org,
+                prog,
+                uid,
+                "joined",
+                n,
+                47.0 - rng.below(3) as f64,
+            )
+            .await?;
         }
     }
 
     // module progress: follow a fixed learning order, strength decides how far
-    let order = ["A1", "C1", "B1", "A2", "C2", "B2", "A3", "C3", "B3", "C4", "B4", "A4"];
+    let order = [
+        "A1", "C1", "B1", "A2", "C2", "B2", "A3", "C3", "B3", "C4", "B4", "A4",
+    ];
     for (uid, name, _ti, s) in &people {
         let n_done = ((*s as f64 / 100.0) * 9.0).round() as usize + rng.below(2) as usize;
         let n_done = n_done.min(order.len());
         let inactive = *s < 30;
         for (i, key) in order.iter().enumerate().take(n_done) {
             let spec = MODULES.iter().find(|m| m.key == *key).unwrap();
-            let ago = if inactive { 40.0 - i as f64 * 3.0 } else { 44.0 - i as f64 * (40.0 / n_done.max(1) as f64) };
+            let ago = if inactive {
+                40.0 - i as f64 * 3.0
+            } else {
+                44.0 - i as f64 * (40.0 / n_done.max(1) as f64)
+            };
             let ago = ago.max(0.5);
             let quiz = (spec.check == "quiz").then_some(0.6 + (rng.below(5) as f64) * 0.1);
             let verified = (spec.check == "practical").then_some(mentors[0]);
@@ -479,15 +693,28 @@ pub async fn seed(pool: &PgPool, password: &str) -> R<i64> {
     for (name, crit) in [
         (
             "Startap tapşırığı",
-            vec![("Problem aydınlığı", 5, 2.0), ("Həllin əsaslandırılması", 5, 2.0), ("Data və sübut", 5, 1.0), ("Təqdimat keyfiyyəti", 5, 1.0)],
+            vec![
+                ("Problem aydınlığı", 5, 2.0),
+                ("Həllin əsaslandırılması", 5, 2.0),
+                ("Data və sübut", 5, 1.0),
+                ("Təqdimat keyfiyyəti", 5, 1.0),
+            ],
         ),
-        ("Texniki iş", vec![("Funksionallıq", 10, 2.0), ("Alət və kod keyfiyyəti", 5, 1.0), ("Sənədləşmə", 5, 1.0)]),
+        (
+            "Texniki iş",
+            vec![
+                ("Funksionallıq", 10, 2.0),
+                ("Alət və kod keyfiyyəti", 5, 1.0),
+                ("Sənədləşmə", 5, 1.0),
+            ],
+        ),
     ] {
-        let (rid,): (i64,) = sqlx::query_as("insert into rubrics (program_id, name) values ($1, $2) returning id")
-            .bind(prog)
-            .bind(name)
-            .fetch_one(pool)
-            .await?;
+        let (rid,): (i64,) =
+            sqlx::query_as("insert into rubrics (program_id, name) values ($1, $2) returning id")
+                .bind(prog)
+                .bind(name)
+                .fetch_one(pool)
+                .await?;
         let mut cids = Vec::new();
         for (i, (t, m, w)) in crit.iter().enumerate() {
             let (cid,): (i64,) = sqlx::query_as(
@@ -511,10 +738,15 @@ pub async fn seed(pool: &PgPool, password: &str) -> R<i64> {
     for spec in TASKS {
         let (kind, team, usr) = match spec.target.split_once(':') {
             Some(("team", i)) => ("team", Some(teams[i.parse::<usize>().unwrap()]), None),
-            Some(("user", i)) => ("user", None, Some(participants_only[i.parse::<usize>().unwrap()])),
+            Some(("user", i)) => (
+                "user",
+                None,
+                Some(participants_only[i.parse::<usize>().unwrap()]),
+            ),
             _ => ("all", None, None),
         };
-        let due = now.date_naive().and_hms_opt(14, 0, 0).unwrap().and_utc() + Duration::days(spec.due_days);
+        let due = now.date_naive().and_hms_opt(14, 0, 0).unwrap().and_utc()
+            + Duration::days(spec.due_days);
         let created = due - Duration::days(10);
         let (tid,): (i64,) = sqlx::query_as(
             "insert into tasks (program_id, title, description, assignee_kind, team_id, user_id, due_at, weight, rubric_id,
@@ -537,12 +769,14 @@ pub async fn seed(pool: &PgPool, password: &str) -> R<i64> {
         .await?;
         task_ids.push(tid);
         for (sk, w) in spec.skills {
-            sqlx::query("insert into task_skill_weights (task_id, skill_id, weight) values ($1, $2, $3)")
-                .bind(tid)
-                .bind(skill_ids[sk])
-                .bind(w)
-                .execute(pool)
-                .await?;
+            sqlx::query(
+                "insert into task_skill_weights (task_id, skill_id, weight) values ($1, $2, $3)",
+            )
+            .bind(tid)
+            .bind(skill_ids[sk])
+            .bind(w)
+            .execute(pool)
+            .await?;
         }
         // owners
         let owners: Vec<(Option<i64>, Option<i64>, usize, u64, i64)> = match kind {
@@ -559,14 +793,18 @@ pub async fn seed(pool: &PgPool, password: &str) -> R<i64> {
                 .iter()
                 .enumerate()
                 .map(|(ti, t)| {
-                    let m = people.iter().filter(|p| p.2 == ti).nth(rng.below(4) as usize).unwrap();
+                    let m = people
+                        .iter()
+                        .filter(|p| p.2 == ti)
+                        .nth(rng.below(4) as usize)
+                        .unwrap();
                     (Some(*t), None, ti, TEAMS[ti].1, m.0)
                 })
                 .collect(),
         };
         for (oteam, ouser, ti, strength, submitter) in owners {
             let due_ago = -(spec.due_days as f64); // positive when due is in the past
-            // does the owner hand in?
+                                                   // does the owner hand in?
             let hand_in = if spec.due_days > 0 {
                 spec.due_days < 6 && rng.chance(strength / 2)
             } else {
@@ -602,7 +840,13 @@ pub async fn seed(pool: &PgPool, password: &str) -> R<i64> {
             let rubric = spec.rubric.map(|r| &rubrics[r]);
             for (vi, ago) in versions.iter().enumerate() {
                 let version = vi as i32 + 1;
-                let link = (spec.kind != "text").then(|| format!("https://docs.example.org/{}/{}", TEAMS[ti].0.to_lowercase().replace(' ', "-"), tid));
+                let link = (spec.kind != "text").then(|| {
+                    format!(
+                        "https://docs.example.org/{}/{}",
+                        TEAMS[ti].0.to_lowercase().replace(' ', "-"),
+                        tid
+                    )
+                });
                 let body = (spec.kind == "text" || spec.kind == "any")
                     .then(|| format!("{}: {} (versiya {version}).", TEAMS[ti].0, spec.desc));
                 let (sid,): (i64,) = sqlx::query_as(
@@ -619,7 +863,16 @@ pub async fn seed(pool: &PgPool, password: &str) -> R<i64> {
                 .bind(days(*ago))
                 .fetch_one(pool)
                 .await?;
-                log(pool, org, prog, submitter, "submitted", &format!("{} (v{version})", spec.title), *ago).await?;
+                log(
+                    pool,
+                    org,
+                    prog,
+                    submitter,
+                    "submitted",
+                    &format!("{} (v{version})", spec.title),
+                    *ago,
+                )
+                .await?;
                 let last = vi + 1 == versions.len();
                 let do_review = reviewed && (!last || !revise_first || versions.len() > 1);
                 if !do_review {
@@ -670,7 +923,11 @@ pub async fn seed(pool: &PgPool, password: &str) -> R<i64> {
                     org,
                     prog,
                     reviewer,
-                    if accept { "review_accepted" } else { "review_revise" },
+                    if accept {
+                        "review_accepted"
+                    } else {
+                        "review_revise"
+                    },
                     &format!("{}: {}", spec.title, TEAMS[ti].0),
                     (ago - 1.0).max(0.1),
                 )
@@ -681,31 +938,41 @@ pub async fn seed(pool: &PgPool, password: &str) -> R<i64> {
 
     // milestones
     let ms = [
-        ("Problem təsdiqi", vec![mod_ids["A1"], mod_ids["A2"]], vec![task_ids[1]]),
+        (
+            "Problem təsdiqi",
+            vec![mod_ids["A1"], mod_ids["A2"]],
+            vec![task_ids[1]],
+        ),
         ("MVP", vec![mod_ids["B2"], mod_ids["B3"]], vec![task_ids[5]]),
         ("DemoDay hazırlığı", vec![mod_ids["A4"]], vec![task_ids[7]]),
     ];
     let mut ms_ids = Vec::new();
     for (i, (title, mods, tasks)) in ms.iter().enumerate() {
-        let (mid,): (i64,) = sqlx::query_as("insert into milestones (program_id, title, position) values ($1, $2, $3) returning id")
-            .bind(prog)
-            .bind(title)
-            .bind(i as i32)
-            .fetch_one(pool)
-            .await?;
+        let (mid,): (i64,) = sqlx::query_as(
+            "insert into milestones (program_id, title, position) values ($1, $2, $3) returning id",
+        )
+        .bind(prog)
+        .bind(title)
+        .bind(i as i32)
+        .fetch_one(pool)
+        .await?;
         for m in mods {
-            sqlx::query("insert into milestone_requirements (milestone_id, module_id) values ($1, $2)")
-                .bind(mid)
-                .bind(m)
-                .execute(pool)
-                .await?;
+            sqlx::query(
+                "insert into milestone_requirements (milestone_id, module_id) values ($1, $2)",
+            )
+            .bind(mid)
+            .bind(m)
+            .execute(pool)
+            .await?;
         }
         for t in tasks {
-            sqlx::query("insert into milestone_requirements (milestone_id, task_id) values ($1, $2)")
-                .bind(mid)
-                .bind(t)
-                .execute(pool)
-                .await?;
+            sqlx::query(
+                "insert into milestone_requirements (milestone_id, task_id) values ($1, $2)",
+            )
+            .bind(mid)
+            .bind(t)
+            .execute(pool)
+            .await?;
         }
         ms_ids.push(mid);
     }
@@ -716,7 +983,16 @@ pub async fn seed(pool: &PgPool, password: &str) -> R<i64> {
             .bind(coord)
             .execute(pool)
             .await?;
-        log(pool, org, prog, coord, "gate_approved", "Problem təsdiqi", 9.0).await?;
+        log(
+            pool,
+            org,
+            prog,
+            coord,
+            "gate_approved",
+            "Problem təsdiqi",
+            9.0,
+        )
+        .await?;
     }
 
     // invites with fixed demo codes
@@ -734,7 +1010,15 @@ pub async fn seed(pool: &PgPool, password: &str) -> R<i64> {
     let (org2,): (i64,) = sqlx::query_as("insert into orgs (slug, name) values ('baku-accel-demo', 'Bakı Akselerator (demo)') returning id")
         .fetch_one(pool)
         .await?;
-    let c2 = user(pool, Some(org2), "koordinator2", "Elnur Hacıyev", &hash, "coordinator").await?;
+    let c2 = user(
+        pool,
+        Some(org2),
+        "koordinator2",
+        "Elnur Hacıyev",
+        &hash,
+        "coordinator",
+    )
+    .await?;
     let (p2,): (i64,) = sqlx::query_as(
         "insert into programs (org_id, name, kind, starts_on, ends_on) values ($1, 'Akselerasiya 2027 Yaz', 'acceleration', now()::date, (now() + interval '90 days')::date) returning id",
     )
@@ -745,4 +1029,3 @@ pub async fn seed(pool: &PgPool, password: &str) -> R<i64> {
     tracing::info!("seeded demo org {org} with programme {prog}");
     Ok(org)
 }
-
