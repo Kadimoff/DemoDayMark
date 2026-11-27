@@ -51,33 +51,33 @@
     {
      "name": "Qamma",
      "rank": 1,
-     "score": 78.33,
+     "score": 79.33,
      "demo": 33.33,
-     "entry": 45,
+     "entry": 46,
      "n": 3
     },
     {
      "name": "Alfa",
      "rank": 2,
-     "score": 70.5,
+     "score": 71.5,
      "demo": 29,
-     "entry": 41.5,
+     "entry": 42.5,
      "n": 4
     },
     {
      "name": "Beta",
      "rank": 3,
-     "score": 66.67,
+     "score": 67.67,
      "demo": 28.67,
-     "entry": 38,
+     "entry": 39,
      "n": 3
     },
     {
      "name": "Delta",
      "rank": 4,
-     "score": 65,
+     "score": 66,
      "demo": 27,
-     "entry": 38,
+     "entry": 39,
      "n": 4
     }
    ]
@@ -670,7 +670,7 @@
    "scores": 37,
    "score_history": 39
   },
-  "teamCode": "NKU48K3XR79D",
+  "teamCode": "XQE4MA5JJ25H",
   "coordinator": "idda-coord",
   "password": "legacy-pass-123"
  }

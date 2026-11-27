@@ -421,6 +421,8 @@ pub fn lookup(key: &str) -> Option<(&'static str, &'static str)> {
         "err.gate_blocked" => ("Komanda bu qapının tələblərini hələ ödəmir.", "The team does not meet this gate's requirements yet."),
         "err.file_type" => ("Bu fayl növü qəbul olunmur.", "This file type is not accepted."),
         "err.file_size" => ("Fayl çox böyükdür.", "The file is too large."),
+        // F2 DemoDay (branch f2-demoday)
+        "nav.demoday" => ("DemoDay", "DemoDay"),
         _ => return None,
     })
 }

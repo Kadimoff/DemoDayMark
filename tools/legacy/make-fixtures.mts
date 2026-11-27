@@ -69,14 +69,14 @@ function sqlFixture(v: 3 | 6, file: string) {
   const crit = [["teqdimat", "Təqdimat qabiliyyəti", 5], ["komanda", "Komandanın qabiliyyəti", 10], ["biznes", "Biznes Model", 10], ["mehsul_bazar", "Məhsul-Bazar uyğunluğu", 10], ["bazar", "Bazar", 10], ["tesir", "Təsir qabiliyyəti", 5]] as const;
   crit.forEach(([k, n, m], i) => ins("INSERT INTO criteria (id, order_index, key, name, weight, max_score) VALUES (?, ?, ?, ?, ?, ?)", i + 1, i, k, n, m, m));
   const teams = ["Alfa", "Beta", "Qamma", "Delta", "Epsilon"];
-  teams.forEach((t, i) => ins("INSERT INTO teams (id, order_index, name, project, active, entry_score) VALUES (?, ?, ?, ?, ?, ?)", i + 1, i, t, `Layihə ${t}`, i === 4 ? 0 : 1, [41.5, 38, 45, 38, 30][i]));
+  teams.forEach((t, i) => ins("INSERT INTO teams (id, order_index, name, project, active, entry_score) VALUES (?, ?, ?, ?, ?, ?)", i + 1, i, t, `Layihə ${t}`, i === 4 ? 0 : 1, [41.5, 38, 45, 38, 30][i] + (v >= 6 ? 1 : 0)));
   for (let j = 1; j <= 4; j++) ins("INSERT INTO users (id, role, username, display_name, password_hash, active, created_at) VALUES (?, 'juror', ?, ?, 'x', ?, ?)", 10 + j, `j${j}`, `Münsif ${j}`, j === 4 ? 0 : 1, T0);
   let id = 0;
   for (let j = 1; j <= 4; j++) for (let t = 1; t <= 5; t++) {
     if (j === 3 && t === 2) continue; // never scored
     const values: Record<string, number> = Object.fromEntries(crit.map(([k, , m], ci) => [k, Math.max(1, Math.min(m, ((j * 5 + t * 3 + ci) % m) + 1))]));
     if (j === 2 && t === 3) delete values.bazar; // incomplete
-    const at = T0 + (++id) * 60_000;
+    const at = T0 + v * 86_400_000 + (++id) * 60_000;
     ins(`INSERT INTO scores (id, juror_id, team_id, values_json, total, note, created_at, updated_at${v >= 4 ? ", tags_json" : ""}) VALUES (?, ?, ?, ?, NULL, ?, ?, ?${v >= 4 ? ", '[\"Güclü komanda\"]'" : ""})`, id, 10 + j, t, JSON.stringify(values), `qeyd ${id}`, at, at);
     ins("INSERT INTO audit_log (actor_id, action, payload_json, created_at) VALUES (?, 'score.submit', ?, ?)", 10 + j, JSON.stringify({ teamId: t, values, total: null, note: `qeyd ${id}` }), at);
   }

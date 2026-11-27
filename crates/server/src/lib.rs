@@ -183,7 +183,8 @@ pub fn page_rule(path: &str) -> Option<&'static [&'static str]> {
     let seg = |p: &str| path == p || path.starts_with(&format!("{p}/"));
     if seg("/root") {
         Some(&["root"])
-    } else if seg("/admin") {
+    } else if seg("/admin") || seg("/demoday") {
+        // F2 DemoDay (branch f2-demoday): /demoday is a coordinator page
         Some(&["coordinator"])
     } else if seg("/review") {
         Some(&["coordinator", "mentor"])

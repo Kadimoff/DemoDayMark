@@ -1,6 +1,10 @@
+// F2 DemoDay (branch f2-demoday): the live panel views nest deeper than the default limit
+#![recursion_limit = "256"]
 //! munsif.im app crate: Leptos components, shared types, server functions.
 
 pub mod api;
+// F2 DemoDay (branch f2-demoday)
+pub mod demoday;
 pub mod i18n;
 pub mod svg;
 pub mod types;
@@ -149,6 +153,22 @@ pub fn App() -> impl IntoView {
                 <Route path=path!("/admin/tasks") view=admin::TasksAdminView />
                 <Route path=path!("/admin/people") view=admin::PeopleView />
                 <Route path=path!("/root") view=admin::RootView />
+                // F2 DemoDay (branch f2-demoday)
+                <Route path=path!("/demoday") view=demoday::ui::SetupView />
+                <Route path=path!("/demoday/live") view=demoday::ui::LiveView />
+                <Route path=path!("/demoday/pult") view=demoday::ui::PultView />
+                <Route path=path!("/demoday/qr") view=demoday::ui::QrView />
+                <Route path=path!("/demoday/history") view=demoday::ui::HistoryView />
+                <Route path=path!("/j/:code") view=demoday::ui::JoinView />
+                <Route path=path!("/jp/:code") view=demoday::ui::PickView />
+                <Route path=path!("/juror") view=demoday::ui::JurorView />
+                <Route path=path!("/t") view=demoday::ui::TeamLoginView />
+                <Route path=path!("/t/:code") view=demoday::ui::TeamLoginView />
+                <Route path=path!("/komanda") view=demoday::ui::TeamView />
+                <Route path=path!("/o/:slug/stage") view=demoday::ui::StageView />
+                <Route path=path!("/o/:slug/timer") view=demoday::ui::TimerScreen />
+                <Route path=path!("/o/:slug/speaker") view=demoday::ui::SpeakerView />
+                <Route path=path!("/o/:slug/reveal") view=demoday::ui::RevealView />
             </Routes>
         </Router>
     }

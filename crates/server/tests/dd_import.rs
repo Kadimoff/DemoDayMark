@@ -130,6 +130,16 @@ async fn import_every_schema_version() {
         .await
         .unwrap();
     assert!(data.join(&p).is_file());
+    // the same content in another file (bytes differ) is recognised and skipped
+    let copy = data.join("v3-copy.db");
+    std::fs::copy(dir().join("v3.db"), &copy).unwrap();
+    {
+        let c = rusqlite::Connection::open(&copy).unwrap();
+        c.execute("insert into audit_log (actor_id, action, payload_json, created_at) values (null, 'x', '{}', 1)", [])
+            .unwrap();
+    }
+    let dup = legacy::import(&db.pool, &copy, &opts(&data)).await.unwrap();
+    assert!(dup.events.iter().all(|e| e.skipped.as_deref().unwrap_or("").contains("another file")), "{dup:?}");
     let _ = std::fs::remove_dir_all(&data);
     db.drop().await;
 }

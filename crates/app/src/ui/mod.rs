@@ -123,6 +123,8 @@ fn nav_items(me: &Me) -> Vec<(&'static str, &'static str)> {
             ("/review", "nav.review"),
             ("/ranking", "nav.ranking"),
             ("/admin/programs", "nav.programs"),
+            // F2 DemoDay (branch f2-demoday)
+            ("/demoday", "nav.demoday"),
         ],
         "mentor" => vec![
             ("/review", "nav.review"),

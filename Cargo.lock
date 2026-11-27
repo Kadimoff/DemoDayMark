@@ -73,6 +73,7 @@ dependencies = [
  "domain",
  "hex",
  "http",
+ "js-sys",
  "leptos",
  "leptos_axum",
  "leptos_meta",
@@ -84,6 +85,8 @@ dependencies = [
  "sqlx",
  "tokio",
  "tracing",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 

@@ -256,7 +256,7 @@ pub struct Notice {
     pub at: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct EventSettings {
     pub name: String,
     pub date: String,
