@@ -280,6 +280,7 @@ pub fn MapEditorView() -> impl IntoView {
                                             view! {
                                                 <details class="moditem">
                                                     <summary>
+                                                        <span class="idtag">{format!("#{}", m.id)}</span>
                                                         <span class="row-title">{m.title.clone()}</span>
                                                         <span class="muted small">{format!(" {}, {} XP, {}, ({}, {})", m.track, m.xp, t(l, &ck), m.x, m.y)}</span>
                                                     </summary>
@@ -450,7 +451,7 @@ pub fn TasksAdminView() -> impl IntoView {
                                         <tbody>
                                             {d.tasks.iter().map(|tk| view! {
                                                 <tr>
-                                                    <th scope="row"><a href=format!("/tasks/{}", tk.id)>{tk.title.clone()}</a></th>
+                                                    <th scope="row"><span class="idtag">{format!("#{}", tk.id)}</span><a href=format!("/tasks/{}", tk.id)>{tk.title.clone()}</a></th>
                                                     <td>{if tk.assignee == "*" { t(l, "assign.all").to_string() } else { tk.assignee.clone() }}</td>
                                                     <td>{tk.due.clone()}</td>
                                                     <td class="num">{format!("{}", tk.weight)}</td>

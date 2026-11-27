@@ -203,7 +203,8 @@ a.row-main:hover .row-title, a.row-main:hover { color: var(--accent); }
 .legend { display: flex; flex-wrap: wrap; gap: var(--sp-2); font-size: var(--fs-sm); }
 .legend .lg { padding: 2px 10px; border-radius: 999px; }
 .mapwrap { overflow-x: auto; padding: var(--sp-3); }
-.kmap { display: block; min-width: 720px; max-width: 100%; height: auto; }
+.kmap { display: block; max-width: 100%; height: auto; }
+@media (max-width: 759px) { .kmap { max-width: none; } }
 .kmap .edge { fill: none; stroke: var(--border); stroke-width: 2; }
 .kmap .edge-done { stroke: var(--ok); }
 .kmap .nbox { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; }
@@ -317,3 +318,9 @@ a.row-main:hover .row-title, a.row-main:hover { color: var(--accent); }
 .cta { text-align: left; }
 .auth h1 { font-size: var(--fs-2xl); }
 .loading { padding: var(--sp-4) 0; }
+
+/* small fixes */
+.row-main > .badge { align-self: flex-start; margin-left: 0; margin-top: var(--sp-1); }
+.scores select { width: auto; min-width: 104px; min-height: 36px; flex: 0 0 auto; padding: var(--sp-1) var(--sp-2); }
+.scores li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.idtag { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-3); margin-right: var(--sp-1); }
