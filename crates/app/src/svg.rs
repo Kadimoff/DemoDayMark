@@ -13,10 +13,10 @@ pub fn esc(s: &str) -> String {
         .replace('\'', "&#39;")
 }
 
-pub const CELL_W: i32 = 190;
-pub const CELL_H: i32 = 92;
-pub const NODE_W: i32 = 160;
-pub const NODE_H: i32 = 60;
+pub const CELL_W: i32 = 212;
+pub const CELL_H: i32 = 96;
+pub const NODE_W: i32 = 182;
+pub const NODE_H: i32 = 66;
 const PAD: i32 = 16;
 
 /// Split a title into at most two lines of about `max` characters.
@@ -87,7 +87,7 @@ pub fn map_svg(d: &MapData, labels: &HashMap<String, String>, xp_label: &str) ->
     s.push_str("</g>");
     for m in &d.modules {
         let (x, y) = pos[&m.id];
-        let (l1, l2) = wrap2(&m.title, 21);
+        let (l1, l2) = wrap2(&m.title, 20);
         let color = track_idx.get(&m.track_id).cloned().unwrap_or_else(|| "a".into());
         let state_label = labels.get(&m.state).cloned().unwrap_or_else(|| m.state.clone());
         let title = format!("{}: {}, {} {}", m.title, state_label, m.xp, xp_label);
@@ -106,12 +106,13 @@ pub fn map_svg(d: &MapData, labels: &HashMap<String, String>, xp_label: &str) ->
         let _ = write!(s, "<title>{}</title>", esc(&title));
         let _ = write!(s, r#"<rect class="nbox" width="{NODE_W}" height="{NODE_H}" rx="10"/>"#);
         let _ = write!(s, r#"<rect class="nbar" width="6" height="{NODE_H}" rx="3"/>"#);
-        let ty = if l2.is_some() { 24 } else { 32 };
+        let two = l2.is_some();
+        let ty = if two { 22 } else { 28 };
         let _ = write!(s, r#"<text class="nt" x="16" y="{ty}">{}</text>"#, esc(&l1));
         if let Some(l2) = l2 {
             let _ = write!(s, r#"<text class="nt" x="16" y="{}">{}</text>"#, ty + 16, esc(&l2));
         }
-        let _ = write!(s, r#"<text class="nx" x="{}" y="14" text-anchor="end">{} {}</text>"#, NODE_W - 8, m.xp, esc(xp_label));
+        let _ = write!(s, r#"<text class="nx" x="16" y="{}">{} {}</text>"#, if two { 56 } else { 48 }, m.xp, esc(xp_label));
         s.push_str(if locked { "</g>" } else { "</a>" });
     }
     s.push_str("</svg>");

@@ -466,6 +466,14 @@ pub async fn seed(pool: &PgPool, password: &str) -> R<i64> {
         }
     }
 
+    // recent logins: everyone except the weakest participants was active this week
+    for (uid, _name, _ti, s) in &people {
+        if *s >= 35 {
+            let ago = 0.1 + rng.below(50) as f64 / 10.0;
+            log(pool, org, prog, *uid, "login", "", ago).await?;
+        }
+    }
+
     // rubrics
     let mut rubrics = Vec::new();
     for (name, crit) in [
@@ -584,7 +592,7 @@ pub async fn seed(pool: &PgPool, password: &str) -> R<i64> {
             } else {
                 due_ago + 1.0 + rng.below(3) as f64
             };
-            let reviewed = spec.due_days < -1 || (spec.due_days <= 0 && rng.chance(50));
+            let reviewed = spec.due_days < -6 || (spec.due_days <= 0 && rng.chance(40));
             // first version, maybe revise then a second version
             let revise_first = reviewed && rng.chance(100 - strength);
             let mut versions = vec![sub_ago];
