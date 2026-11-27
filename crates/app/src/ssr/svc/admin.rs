@@ -421,7 +421,11 @@ pub async fn map_admin(pool: &PgPool, ctx: &AuthCtx) -> AppResult<MapAdmin> {
                                 .map(|a| a as usize),
                         })
                         .collect(),
-                    learners: learners.iter().find(|x| x.0 == id).map(|x| x.1).unwrap_or(0),
+                    learners: learners
+                        .iter()
+                        .find(|x| x.0 == id)
+                        .map(|x| x.1)
+                        .unwrap_or(0),
                     skill_weights: sw
                         .iter()
                         .filter(|r| r.0 == id)
@@ -742,7 +746,23 @@ pub async fn tasks_admin(pool: &PgPool, ctx: &AuthCtx) -> AppResult<TasksAdmin> 
         tasks: rows
             .into_iter()
             .map(
-                |(id, title, kind, team, user, due, weight, rubric, subs, reviewed, description, team_id, user_id, rubric_id, submission_kind)| AdminTask {
+                |(
+                    id,
+                    title,
+                    kind,
+                    team,
+                    user,
+                    due,
+                    weight,
+                    rubric,
+                    subs,
+                    reviewed,
+                    description,
+                    team_id,
+                    user_id,
+                    rubric_id,
+                    submission_kind,
+                )| AdminTask {
                     id,
                     title,
                     assignee: match kind.as_str() {
@@ -757,7 +777,11 @@ pub async fn tasks_admin(pool: &PgPool, ctx: &AuthCtx) -> AppResult<TasksAdmin> 
                     },
                     due_local: due
                         .and_then(|d| chrono::DateTime::<chrono::Utc>::from_timestamp(d, 0))
-                        .map(|d| d.with_timezone(&super::tz()).format("%Y-%m-%dT%H:%M").to_string())
+                        .map(|d| {
+                            d.with_timezone(&super::tz())
+                                .format("%Y-%m-%dT%H:%M")
+                                .to_string()
+                        })
                         .unwrap_or_default(),
                     due: fmt_epoch(due),
                     weight,
@@ -910,7 +934,15 @@ pub async fn create_task(
     .await?;
     log_activity(pool, ctx, "task_created", &title).await;
     let users = super::notify::task_users(pool, p, id).await?;
-    super::notify::push(pool, &users, Some(p), "task_new", &title, &format!("/tasks/{id}")).await;
+    super::notify::push(
+        pool,
+        &users,
+        Some(p),
+        "task_new",
+        &title,
+        &format!("/tasks/{id}"),
+    )
+    .await;
     Ok(id)
 }
 
@@ -971,17 +1003,26 @@ pub async fn people(pool: &PgPool, ctx: &AuthCtx) -> AppResult<PeopleAdmin> {
     .bind(p)
     .fetch_all(pool)
     .await?;
-    let tasks: Vec<(i64, String)> =
-        sqlx::query_as("select id, title from tasks where program_id = $1 order by due_at nulls last, id")
-            .bind(p)
-            .fetch_all(pool)
-            .await?;
+    let tasks: Vec<(i64, String)> = sqlx::query_as(
+        "select id, title from tasks where program_id = $1 order by due_at nulls last, id",
+    )
+    .bind(p)
+    .fetch_all(pool)
+    .await?;
     Ok(PeopleAdmin {
         milestones: ms
             .into_iter()
             .map(|(id, title, passed)| MilestoneAdmin {
-                modules: reqs.iter().filter(|r| r.0 == id).filter_map(|r| r.1).collect(),
-                tasks: reqs.iter().filter(|r| r.0 == id).filter_map(|r| r.2).collect(),
+                modules: reqs
+                    .iter()
+                    .filter(|r| r.0 == id)
+                    .filter_map(|r| r.1)
+                    .collect(),
+                tasks: reqs
+                    .iter()
+                    .filter(|r| r.0 == id)
+                    .filter_map(|r| r.2)
+                    .collect(),
                 id,
                 title,
                 passed,
@@ -1245,7 +1286,12 @@ pub async fn update_program(
     Ok(())
 }
 
-pub async fn rename_track(pool: &PgPool, ctx: &AuthCtx, track_id: i64, name: &str) -> AppResult<()> {
+pub async fn rename_track(
+    pool: &PgPool,
+    ctx: &AuthCtx,
+    track_id: i64,
+    name: &str,
+) -> AppResult<()> {
     let p = coord_w(ctx)?;
     let name = required(name, "err.name_required")?;
     let r = sqlx::query("update tracks set name = $1 where id = $2 and program_id = $3")
@@ -1288,8 +1334,15 @@ pub async fn move_track(pool: &PgPool, ctx: &AuthCtx, track_id: i64, up: bool) -
             .fetch_all(pool)
             .await?;
     let mut ids: Vec<i64> = list.into_iter().map(|x| x.0).collect();
-    let i = ids.iter().position(|x| *x == track_id).ok_or(AppError::NotFound)?;
-    let j = if up { i.checked_sub(1) } else { (i + 1 < ids.len()).then_some(i + 1) };
+    let i = ids
+        .iter()
+        .position(|x| *x == track_id)
+        .ok_or(AppError::NotFound)?;
+    let j = if up {
+        i.checked_sub(1)
+    } else {
+        (i + 1 < ids.len()).then_some(i + 1)
+    };
     if let Some(j) = j {
         ids.swap(i, j);
     }
@@ -1398,8 +1451,15 @@ pub async fn move_item(pool: &PgPool, ctx: &AuthCtx, item_id: i64, up: bool) -> 
             .fetch_all(pool)
             .await?;
     let mut ids: Vec<i64> = list.into_iter().map(|x| x.0).collect();
-    let i = ids.iter().position(|x| *x == item_id).ok_or(AppError::NotFound)?;
-    let j = if up { i.checked_sub(1) } else { (i + 1 < ids.len()).then_some(i + 1) };
+    let i = ids
+        .iter()
+        .position(|x| *x == item_id)
+        .ok_or(AppError::NotFound)?;
+    let j = if up {
+        i.checked_sub(1)
+    } else {
+        (i + 1 < ids.len()).then_some(i + 1)
+    };
     if let Some(j) = j {
         ids.swap(i, j);
     }
@@ -1472,7 +1532,13 @@ pub fn check_criteria(rows: &[CriterionInput]) -> AppResult<Vec<(String, i32, f6
     let out: Vec<(String, i32, f64)> = rows
         .iter()
         .filter(|c| !c.title.trim().is_empty())
-        .map(|c| (c.title.trim().chars().take(300).collect(), c.max_score, c.weight))
+        .map(|c| {
+            (
+                c.title.trim().chars().take(300).collect(),
+                c.max_score,
+                c.weight,
+            )
+        })
         .collect();
     if out.is_empty()
         || out
@@ -1551,12 +1617,13 @@ pub async fn save_rubric(
             id
         }
         None => {
-            let (id,): (i64,) =
-                sqlx::query_as("insert into rubrics (program_id, name) values ($1, $2) returning id")
-                    .bind(p)
-                    .bind(&name)
-                    .fetch_one(&mut *tx)
-                    .await?;
+            let (id,): (i64,) = sqlx::query_as(
+                "insert into rubrics (program_id, name) values ($1, $2) returning id",
+            )
+            .bind(p)
+            .bind(&name)
+            .fetch_one(&mut *tx)
+            .await?;
             for (i, (t, m, w)) in crit.iter().enumerate() {
                 sqlx::query("insert into rubric_criteria (rubric_id, title, max_score, weight, position) values ($1, $2, $3, $4, $5)")
                     .bind(id)
@@ -1577,11 +1644,12 @@ pub async fn save_rubric(
 /// Delete a rubric that no task uses.
 pub async fn delete_rubric(pool: &PgPool, ctx: &AuthCtx, rubric_id: i64) -> AppResult<()> {
     let p = coord_w(ctx)?;
-    let ok: Option<(i64,)> = sqlx::query_as("select id from rubrics where id = $1 and program_id = $2")
-        .bind(rubric_id)
-        .bind(p)
-        .fetch_optional(pool)
-        .await?;
+    let ok: Option<(i64,)> =
+        sqlx::query_as("select id from rubrics where id = $1 and program_id = $2")
+            .bind(rubric_id)
+            .bind(p)
+            .fetch_optional(pool)
+            .await?;
     ok.ok_or(AppError::NotFound)?;
     let (n,): (i64,) = sqlx::query_as("select count(*) from tasks where rubric_id = $1")
         .bind(rubric_id)
@@ -1651,11 +1719,12 @@ pub async fn update_task(
         return Err(AppError::Bad("err.task_has_work"));
     }
     if let Some(r) = rubric_id {
-        let ok: Option<(i64,)> = sqlx::query_as("select id from rubrics where id = $1 and program_id = $2")
-            .bind(r)
-            .bind(p)
-            .fetch_optional(pool)
-            .await?;
+        let ok: Option<(i64,)> =
+            sqlx::query_as("select id from rubrics where id = $1 and program_id = $2")
+                .bind(r)
+                .bind(p)
+                .fetch_optional(pool)
+                .await?;
         ok.ok_or(AppError::NotFound)?;
     }
     if !weight.is_finite() || !(0.0..=100.0).contains(&weight) {
@@ -1750,7 +1819,12 @@ pub async fn delete_invite(pool: &PgPool, ctx: &AuthCtx, invite_id: i64) -> AppR
     Ok(())
 }
 
-async fn check_requirements(pool: &PgPool, p: i64, modules: &[i64], tasks: &[i64]) -> AppResult<()> {
+async fn check_requirements(
+    pool: &PgPool,
+    p: i64,
+    modules: &[i64],
+    tasks: &[i64],
+) -> AppResult<()> {
     for m in modules {
         module_in_program(pool, p, *m).await?;
     }
@@ -1775,12 +1849,13 @@ pub async fn save_milestone(
     let mut tx = pool.begin().await?;
     let id = match milestone_id {
         Some(id) => {
-            let r = sqlx::query("update milestones set title = $1 where id = $2 and program_id = $3")
-                .bind(&title)
-                .bind(id)
-                .bind(p)
-                .execute(&mut *tx)
-                .await?;
+            let r =
+                sqlx::query("update milestones set title = $1 where id = $2 and program_id = $3")
+                    .bind(&title)
+                    .bind(id)
+                    .bind(p)
+                    .execute(&mut *tx)
+                    .await?;
             if r.rows_affected() == 0 {
                 return Err(AppError::NotFound);
             }
@@ -1863,11 +1938,22 @@ pub async fn task_results(pool: &PgPool, ctx: &AuthCtx) -> AppResult<Vec<TaskRes
     let mut out = Vec::new();
     for t in &f.tasks {
         let owners: Vec<super::facts::Owner> = match t.kind.as_str() {
-            "team" => t.team_id.into_iter().map(super::facts::Owner::Team).collect(),
-            "user" => t.user_id.into_iter().map(super::facts::Owner::User).collect(),
+            "team" => t
+                .team_id
+                .into_iter()
+                .map(super::facts::Owner::Team)
+                .collect(),
+            "user" => t
+                .user_id
+                .into_iter()
+                .map(super::facts::Owner::User)
+                .collect(),
             _ => {
-                let mut v: Vec<super::facts::Owner> =
-                    f.teams.iter().map(|x| super::facts::Owner::Team(x.0)).collect();
+                let mut v: Vec<super::facts::Owner> = f
+                    .teams
+                    .iter()
+                    .map(|x| super::facts::Owner::Team(x.0))
+                    .collect();
                 v.extend(
                     f.participants
                         .iter()
@@ -1879,7 +1965,9 @@ pub async fn task_results(pool: &PgPool, ctx: &AuthCtx) -> AppResult<Vec<TaskRes
         };
         for o in owners {
             let (kind, name, team) = match o {
-                super::facts::Owner::Team(x) => ("team", f.team_name(x).unwrap_or_default(), Some(x)),
+                super::facts::Owner::Team(x) => {
+                    ("team", f.team_name(x).unwrap_or_default(), Some(x))
+                }
                 super::facts::Owner::User(u) => (
                     "person",
                     f.participants
@@ -1926,7 +2014,9 @@ pub fn csv_field(s: &str) -> String {
 
 pub async fn tasks_csv(pool: &PgPool, ctx: &AuthCtx) -> AppResult<String> {
     let rows = task_results(pool, ctx).await?;
-    let mut out = String::from("task,owner_type,owner,due,status,versions,first_hand_in,on_time,quality,weight\n");
+    let mut out = String::from(
+        "task,owner_type,owner,due,status,versions,first_hand_in,on_time,quality,weight\n",
+    );
     for r in rows {
         out.push_str(&format!(
             "{},{},{},{},{},{},{},{},{},{}\n",
@@ -1937,7 +2027,9 @@ pub async fn tasks_csv(pool: &PgPool, ctx: &AuthCtx) -> AppResult<String> {
             r.status,
             r.versions,
             csv_field(&r.first_at),
-            r.on_time.map(|b| if b { "yes" } else { "no" }).unwrap_or(""),
+            r.on_time
+                .map(|b| if b { "yes" } else { "no" })
+                .unwrap_or(""),
             r.quality.map(|q| format!("{:.4}", q)).unwrap_or_default(),
             r.weight
         ));

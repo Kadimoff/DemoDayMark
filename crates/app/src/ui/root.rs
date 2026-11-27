@@ -14,7 +14,13 @@ pub fn RootView() -> impl IntoView {
     let handled = ServerAction::<RootRequestHandled>::new();
     let show_handled = RwSignal::new(false);
     let data = Resource::new(
-        move || (create.version().get(), active.version().get(), handled.version().get()),
+        move || {
+            (
+                create.version().get(),
+                active.version().get(),
+                handled.version().get(),
+            )
+        },
         |_| get_root_data(),
     );
     view! {

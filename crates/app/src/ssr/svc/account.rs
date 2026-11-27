@@ -12,11 +12,13 @@ pub async fn me(pool: &PgPool, ctx: &AuthCtx) -> AppResult<Me> {
         None => None,
     };
     let org_slug: String = match ctx.org_id {
-        Some(o) => sqlx::query_as::<_, (String,)>("select slug from orgs where id = $1")
-            .bind(o)
-            .fetch_one(pool)
-            .await?
-            .0,
+        Some(o) => {
+            sqlx::query_as::<_, (String,)>("select slug from orgs where id = $1")
+                .bind(o)
+                .fetch_one(pool)
+                .await?
+                .0
+        }
         None => String::new(),
     };
     super::notify::sync_deadlines(pool, ctx).await?;
@@ -297,7 +299,19 @@ pub async fn root_orgs(pool: &PgPool, ctx: &AuthCtx) -> AppResult<Vec<OrgRow>> {
     Ok(rows
         .into_iter()
         .map(
-            |(id, slug, name, active, programs, users, participants, mentors, teams, submissions, last)| OrgRow {
+            |(
+                id,
+                slug,
+                name,
+                active,
+                programs,
+                users,
+                participants,
+                mentors,
+                teams,
+                submissions,
+                last,
+            )| OrgRow {
                 id,
                 slug,
                 name,

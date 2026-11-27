@@ -226,7 +226,9 @@ where
     let l = use_lang();
     move || {
         value.with(|v| match v {
-            Some(Err(e)) => Some(view! { <p class="field__error form-error" role="alert">{err_text(l, e)}</p> }),
+            Some(Err(e)) => {
+                Some(view! { <p class="field__error form-error" role="alert">{err_text(l, e)}</p> })
+            }
             _ => None,
         })
     }

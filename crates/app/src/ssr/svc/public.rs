@@ -21,14 +21,16 @@ pub async fn ranking(pool: &PgPool, slug: &str, program_id: i64) -> AppResult<Pu
     .await?;
     let (org_name, program_name) = row.ok_or(AppError::NotFound)?;
     let f = Facts::load(pool, program_id).await?;
-    let row = |place: usize, name: String, team: Option<String>, b: &domain::ranking::Breakdown| PublicRow {
-        place,
-        name,
-        team,
-        score: b.score,
-        xp_pts: b.xp_pts,
-        quality_pts: b.quality_pts,
-        on_time_pts: b.on_time_pts,
+    let row = |place: usize, name: String, team: Option<String>, b: &domain::ranking::Breakdown| {
+        PublicRow {
+            place,
+            name,
+            team,
+            score: b.score,
+            xp_pts: b.xp_pts,
+            quality_pts: b.quality_pts,
+            on_time_pts: b.on_time_pts,
+        }
     };
     Ok(PublicRanking {
         org_name,
@@ -37,7 +39,14 @@ pub async fn ranking(pool: &PgPool, slug: &str, program_id: i64) -> AppResult<Pu
         people: f
             .rank_people()
             .into_iter()
-            .map(|r| row(r.place, r.name.clone(), f.user_team_name(r.key), &r.breakdown))
+            .map(|r| {
+                row(
+                    r.place,
+                    r.name.clone(),
+                    f.user_team_name(r.key),
+                    &r.breakdown,
+                )
+            })
             .collect(),
         teams: f
             .rank_teams()
@@ -118,17 +127,19 @@ pub async fn requests(pool: &PgPool, ctx: &AuthCtx) -> AppResult<Vec<ContactRequ
     Ok(rows
         .into_iter()
         .map(
-            |(id, name, org_name, email, phone, kind, message, lang, at, handled)| ContactRequestDto {
-                id,
-                name,
-                org_name,
-                email,
-                phone,
-                kind,
-                message,
-                lang,
-                at: fmt_ts(at),
-                handled,
+            |(id, name, org_name, email, phone, kind, message, lang, at, handled)| {
+                ContactRequestDto {
+                    id,
+                    name,
+                    org_name,
+                    email,
+                    phone,
+                    kind,
+                    message,
+                    lang,
+                    at: fmt_ts(at),
+                    handled,
+                }
             },
         )
         .collect())

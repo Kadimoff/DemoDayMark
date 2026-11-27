@@ -2,8 +2,8 @@
 
 use super::learn::TaskList;
 use super::{
-    pct, use_lang, ActionError, AppFrame, Avatar, Crumbs, Due, Empty, ErrorBox, Icon,
-    Loading, PageHead, StatusBadge,
+    pct, use_lang, ActionError, AppFrame, Avatar, Crumbs, Due, Empty, ErrorBox, Icon, Loading,
+    PageHead, StatusBadge,
 };
 use crate::api::*;
 use crate::i18n::{t, tf, Lang};
@@ -206,14 +206,25 @@ fn task_body(
     let assignee_key = format!("assign.{}", tp.assignee_kind);
     let sk_key = format!("sk.{}", tp.submission_kind);
     let staff = tp.status.is_empty();
-    let status = if tp.overdue { "overdue".to_string() } else { tp.status.clone() };
+    let status = if tp.overdue {
+        "overdue".to_string()
+    } else {
+        tp.status.clone()
+    };
     let is_submitted = tp.status == "submitted";
     let is_accepted = tp.status == "accepted";
-    let latest_review = tp.submissions.first().and_then(|s| s.reviews.first().cloned());
+    let latest_review = tp
+        .submissions
+        .first()
+        .and_then(|s| s.reviews.first().cloned());
     let latest_sub = tp.submissions.first().cloned();
     let attempt = tp.submissions.first().map(|s| s.version + 1).unwrap_or(1);
     let max_total: i32 = tp.criteria.iter().map(|c| c.max_score).sum();
-    let back = if staff { ("/admin/tasks", "tadmin.title") } else { ("/tasks", "tasks.title") };
+    let back = if staff {
+        ("/admin/tasks", "tadmin.title")
+    } else {
+        ("/tasks", "tasks.title")
+    };
     view! {
         <Crumbs items=vec![(back.0.into(), t(l, back.1).into()), (String::new(), tp.title.clone())] />
         <div class="page-head page-head--task">

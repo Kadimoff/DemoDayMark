@@ -330,10 +330,16 @@ pub fn ProgramsView() -> impl IntoView {
 
 pub fn kind_options(l: Lang, cur: &str) -> impl IntoView {
     let cur = cur.to_string();
-    ["incubation", "acceleration", "hackathon", "practicum", "bootcamp"]
-        .into_iter()
-        .map(|k| view! { <option value=k selected=cur == k>{t(l, &format!("kind.{k}"))}</option> })
-        .collect_view()
+    [
+        "incubation",
+        "acceleration",
+        "hackathon",
+        "practicum",
+        "bootcamp",
+    ]
+    .into_iter()
+    .map(|k| view! { <option value=k selected=cur == k>{t(l, &format!("kind.{k}"))}</option> })
+    .collect_view()
 }
 
 fn program_form(l: Lang, update: ServerAction<UpdateProgram>, p: ProgramDto) -> impl IntoView {

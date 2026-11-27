@@ -61,7 +61,8 @@ pub fn ranking(d: &RankingData, lang: &str, program: &str) -> Result<Vec<u8>, St
             ws.write_number_with_format(row, 6, b.quality, &pct)
                 .map_err(err)?;
             ws.write_number(row, 7, b.quality_n as f64).map_err(err)?;
-            ws.write_number(row, 8, b.on_time_hits as f64).map_err(err)?;
+            ws.write_number(row, 8, b.on_time_hits as f64)
+                .map_err(err)?;
             ws.write_number(row, 9, b.on_time_n as f64).map_err(err)?;
             ws.write_number_with_format(row, 10, b.xp_pts, &num)
                 .map_err(err)?;

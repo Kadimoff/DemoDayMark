@@ -17,8 +17,7 @@ use std::collections::HashMap;
 pub fn task_row(f: &Facts, t: &super::facts::TaskFact, o: Owner) -> TaskRow {
     let st = f.status(t.id, o);
     let soon = st.can_submit()
-        && t
-            .due_at
+        && t.due_at
             .map(|d| d >= f.now && d - f.now <= 48 * 3600)
             .unwrap_or(false);
     TaskRow {
@@ -75,7 +74,11 @@ pub async fn recent_activity(
 }
 
 /// Share of topics and materials marked per module for a user.
-pub async fn marked_share(pool: &PgPool, program_id: i64, user: i64) -> AppResult<HashMap<i64, f64>> {
+pub async fn marked_share(
+    pool: &PgPool,
+    program_id: i64,
+    user: i64,
+) -> AppResult<HashMap<i64, f64>> {
     let rows: Vec<(i64, i64, i64)> = sqlx::query_as(
         "select i.module_id, count(*), count(mk.item_id) from module_items i join modules m on m.id = i.module_id
            left join module_item_marks mk on mk.item_id = i.id and mk.user_id = $2
@@ -87,7 +90,16 @@ pub async fn marked_share(pool: &PgPool, program_id: i64, user: i64) -> AppResul
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(m, all, done)| (m, if all > 0 { done as f64 / all as f64 } else { 0.0 }))
+        .map(|(m, all, done)| {
+            (
+                m,
+                if all > 0 {
+                    done as f64 / all as f64
+                } else {
+                    0.0
+                },
+            )
+        })
         .collect())
 }
 
@@ -194,11 +206,7 @@ pub async fn home(pool: &PgPool, ctx: &AuthCtx) -> AppResult<HomeData> {
     let (team_members, next_gate, team_place) = match &team {
         Some((tid, _)) => {
             let page = team_page(pool, ctx, Some(*tid)).await?;
-            let gate = page
-                .gates
-                .iter()
-                .find(|g| g.state != "approved")
-                .cloned();
+            let gate = page.gates.iter().find(|g| g.state != "approved").cloned();
             (page.members, gate, page.place)
         }
         None => (vec![], None, None),
@@ -267,18 +275,20 @@ pub async fn map_data(pool: &PgPool, ctx: &AuthCtx) -> AppResult<MapData> {
         tracks: tracks(pool, p).await?,
         modules: rows
             .into_iter()
-            .map(|(id, track_id, title, x, y, xp, check_kind, summary)| MapModule {
-                id,
-                track_id,
-                title,
-                x,
-                y,
-                xp,
-                state: states.get(&id).map(|s| s.code()).unwrap_or("open").into(),
-                check_kind,
-                progress: shares.get(&id).copied().unwrap_or(0.0),
-                summary,
-            })
+            .map(
+                |(id, track_id, title, x, y, xp, check_kind, summary)| MapModule {
+                    id,
+                    track_id,
+                    title,
+                    x,
+                    y,
+                    xp,
+                    state: states.get(&id).map(|s| s.code()).unwrap_or("open").into(),
+                    check_kind,
+                    progress: shares.get(&id).copied().unwrap_or(0.0),
+                    summary,
+                },
+            )
             .collect(),
         edges: f.prereqs.clone(),
         gates: map_gates(pool, p, team).await?,
@@ -980,14 +990,6 @@ pub async fn approve_gate(
     )
     .await;
     let users = super::notify::owner_users(pool, Owner::Team(team_id)).await?;
-    super::notify::push(
-        pool,
-        &users,
-        Some(p),
-        "gate_passed",
-        &title,
-        "/team",
-    )
-    .await;
+    super::notify::push(pool, &users, Some(p), "gate_passed", &title, "/team").await;
     Ok(())
 }

@@ -2,8 +2,7 @@
 
 use super::tasks::{HandIn, HistoryTimeline, ReviewCard};
 use super::{
-    pct, use_lang, ActionError, AppFrame, Avatar, Crumbs, Empty, ErrorBox, Icon, Loading,
-    PageHead,
+    pct, use_lang, ActionError, AppFrame, Avatar, Crumbs, Empty, ErrorBox, Icon, Loading, PageHead,
 };
 use crate::api::*;
 use crate::i18n::{t, tf, Lang};

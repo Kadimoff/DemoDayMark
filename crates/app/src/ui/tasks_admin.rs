@@ -1,6 +1,8 @@
 //! Coordinator: tasks (create, edit, delete) and rubrics (structured editor).
 
-use super::{use_lang, ActionError, AppFrame, ConfirmDelete, Empty, ErrorBox, Icon, Loading, PageHead};
+use super::{
+    use_lang, ActionError, AppFrame, ConfirmDelete, Empty, ErrorBox, Icon, Loading, PageHead,
+};
 use crate::api::*;
 use crate::i18n::{t, tf, Lang};
 use crate::types::*;
@@ -185,9 +187,15 @@ fn TaskForm(
     update: Option<ServerAction<UpdateTask>>,
 ) -> impl IntoView {
     let l = use_lang();
-    let cur_assignee = task.as_ref().map(|t| t.assignee_key.clone()).unwrap_or_else(|| "all".into());
+    let cur_assignee = task
+        .as_ref()
+        .map(|t| t.assignee_key.clone())
+        .unwrap_or_else(|| "all".into());
     let cur_rubric = task.as_ref().and_then(|t| t.rubric_id);
-    let cur_kind = task.as_ref().map(|t| t.submission_kind.clone()).unwrap_or_else(|| "any".into());
+    let cur_kind = task
+        .as_ref()
+        .map(|t| t.submission_kind.clone())
+        .unwrap_or_else(|| "any".into());
     let fields = view! {
         <label class="field"><span class="field__label">{t(l, "tadmin.title_f")}</span><input class="input" name="title" required maxlength="300" value=task.as_ref().map(|t| t.title.clone()).unwrap_or_default() /></label>
         <label class="field"><span class="field__label">{t(l, "tadmin.desc")}</span><textarea class="textarea" name="description" rows="4">{task.as_ref().map(|t| t.description.clone()).unwrap_or_default()}</textarea></label>
@@ -254,7 +262,11 @@ fn TaskForm(
 
 /// Rubric editor: rows of criterion, max score and weight; add, remove, reorder.
 #[component]
-fn RubricEditor(rubric: Option<RubricDto>, action: ServerAction<SaveRubric>, cancel: RwSignal<Option<i64>>) -> impl IntoView {
+fn RubricEditor(
+    rubric: Option<RubricDto>,
+    action: ServerAction<SaveRubric>,
+    cancel: RwSignal<Option<i64>>,
+) -> impl IntoView {
     let l = use_lang();
     let rid = rubric.as_ref().map(|r| r.id);
     let frozen = rubric.as_ref().map(|r| r.frozen).unwrap_or(false);
@@ -264,11 +276,21 @@ fn RubricEditor(rubric: Option<RubricDto>, action: ServerAction<SaveRubric>, can
         .map(|r| {
             r.criteria
                 .iter()
-                .map(|c| CriterionInput { title: c.title.clone(), max_score: c.max_score, weight: c.weight })
+                .map(|c| CriterionInput {
+                    title: c.title.clone(),
+                    max_score: c.max_score,
+                    weight: c.weight,
+                })
                 .collect::<Vec<_>>()
         })
         .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| vec![CriterionInput { title: String::new(), max_score: 5, weight: 1.0 }])
+        .unwrap_or_else(|| {
+            vec![CriterionInput {
+                title: String::new(),
+                max_score: 5,
+                weight: 1.0,
+            }]
+        })
         .into_iter()
         .enumerate()
         .map(|(i, c)| (i as u32, c))

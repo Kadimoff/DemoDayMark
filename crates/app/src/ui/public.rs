@@ -84,7 +84,8 @@ pub fn PublicRankingView() -> impl IntoView {
 
 fn public_table(l: Lang, rows: Vec<PublicRow>, team: bool) -> impl IntoView {
     if rows.is_empty() {
-        return view! { <div class="card"><Empty icon="trophy" title=t(l, "rank.empty") /></div> }.into_any();
+        return view! { <div class="card"><Empty icon="trophy" title=t(l, "rank.empty") /></div> }
+            .into_any();
     }
     view! {
         <div class="card card--flush">

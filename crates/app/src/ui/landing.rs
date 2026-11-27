@@ -277,9 +277,17 @@ const HEAT: [(&str, [u8; 14], &[usize]); 8] = [
     ("EcoRoute", [4, 4, 4, 2, 4, 4, 2, 0, 4, 2, 0, 0, 0, 0], &[]),
     ("AgroSens", [4, 4, 4, 1, 4, 4, 3, 0, 4, 2, 0, 1, 0, 0], &[]),
     ("Dilmanc", [4, 4, 3, 1, 4, 4, 1, 0, 4, 1, 0, 0, 0, 0], &[]),
-    ("Nar Health", [4, 4, 4, 1, 4, 3, 1, 0, 4, 0, 0, 1, 0, 0], &[]),
+    (
+        "Nar Health",
+        [4, 4, 4, 1, 4, 3, 1, 0, 4, 0, 0, 1, 0, 0],
+        &[],
+    ),
     ("Lövhə", [4, 3, 1, 0, 4, 2, 0, 0, 2, 0, 0, 0, 0, 0], &[2]),
-    ("KassaPro", [4, 3, 1, 0, 3, 2, 0, 0, 2, 0, 0, 0, 0, 0], &[2, 5]),
+    (
+        "KassaPro",
+        [4, 3, 1, 0, 3, 2, 0, 0, 2, 0, 0, 0, 0, 0],
+        &[2, 5],
+    ),
 ];
 
 fn panel_preview(l: Lang) -> AnyView {
@@ -349,13 +357,15 @@ fn landing(l: Lang) -> impl IntoView {
             .map(|(i, h)| view! { <a href=*h>{t(l, &format!("land.nav_{i}"))}</a> })
             .collect_view()
     };
-    let previews: [fn(Lang) -> AnyView; 4] = [map_preview, review_preview, rank_preview, panel_preview];
+    let previews: [fn(Lang) -> AnyView; 4] =
+        [map_preview, review_preview, rank_preview, panel_preview];
     view! {
         <Title text=t(l, "land.meta_title") />
         <Meta name="description" content=t(l, "land.meta_desc") />
         <Link rel="alternate" hreflang=other_lang href=other />
         <div class="site">
             <a class="skip" href="#main">{t(l, "common.skip")}</a>
+            {view! {
             <header class="site-header">
                 <div class="wrap site-header__in">
                     <a class="site-header__brand" href=home rel="external" aria-label="munsif.im"><Logo h=32 /></a>
@@ -380,8 +390,10 @@ fn landing(l: Lang) -> impl IntoView {
                     </div>
                 </div>
             </header>
+            }.into_any()}
 
             <main id="main">
+                {view! {
                 <section class="hero">
                     <div class="wrap hero__grid">
                         <div>
@@ -395,7 +407,9 @@ fn landing(l: Lang) -> impl IntoView {
                         <div class="enter" style="--i:3">{hero_window(l)}</div>
                     </div>
                 </section>
+                }.into_any()}
 
+                {view! {
                 <section class="section" id="proses">
                     <div class="wrap">
                         <div class="section__head"><h2 class="section__title">{t(l, "land.run_title")}</h2><p class="section__lead">{t(l, "land.run_lead")}</p></div>
@@ -416,7 +430,9 @@ fn landing(l: Lang) -> impl IntoView {
                         </div>
                     </div>
                 </section>
+                }.into_any()}
 
+                {view! {
                 <section class="section" id="ekranlar">
                     <div class="wrap screens">
                         <div class="section__head mb-0"><h2 class="section__title">{t(l, "land.screens_title")}</h2><p class="section__lead">{t(l, "land.screens_lead")}</p></div>
@@ -440,7 +456,9 @@ fn landing(l: Lang) -> impl IntoView {
                         }).collect_view()}
                     </div>
                 </section>
+                }.into_any()}
 
+                {view! {
                 <section class="section" id="kim-ucun">
                     <div class="wrap">
                         <div class="section__head"><h2 class="section__title">{t(l, "land.who_title")}</h2></div>
@@ -455,7 +473,9 @@ fn landing(l: Lang) -> impl IntoView {
                         </div>
                     </div>
                 </section>
+                }.into_any()}
 
+                {view! {
                 <section class="section" id="demoday">
                     <div class="wrap dd">
                         <div>
@@ -469,7 +489,9 @@ fn landing(l: Lang) -> impl IntoView {
                         {stage(l)}
                     </div>
                 </section>
+                }.into_any()}
 
+                {view! {
                 <section class="section" id="paketler">
                     <div class="wrap">
                         <div class="section__head"><h2 class="section__title">{t(l, "land.pricing_title")}</h2><p class="section__lead">{t(l, "land.pricing_lead")}</p></div>
@@ -500,7 +522,9 @@ fn landing(l: Lang) -> impl IntoView {
                         <p class="meta plans__note">{t(l, "land.pricing_note")}</p>
                     </div>
                 </section>
+                }.into_any()}
 
+                {view! {
                 <section class="section" id="giris">
                     <div class="wrap">
                         <div class="section__head"><h2 class="section__title">{t(l, "land.sign_title")}</h2><p class="section__lead">{t(l, "land.sign_lead")}</p></div>
@@ -525,7 +549,9 @@ fn landing(l: Lang) -> impl IntoView {
                         </div>
                     </div>
                 </section>
+                }.into_any()}
 
+                {view! {
                 <section class="section" id="suallar">
                     <div class="wrap">
                         <div class="section__head"><h2 class="section__title">{t(l, "land.faq_title")}</h2></div>
@@ -539,7 +565,9 @@ fn landing(l: Lang) -> impl IntoView {
                         </div>
                     </div>
                 </section>
+                }.into_any()}
 
+                {view! {
                 <section class="final">
                     <div class="wrap">
                         <h2 class="final__title">{t(l, "land.final_title")}</h2>
@@ -549,8 +577,10 @@ fn landing(l: Lang) -> impl IntoView {
                         </div>
                     </div>
                 </section>
+                }.into_any()}
             </main>
 
+            {view! {
             <footer class="site-footer">
                 <div class="wrap">
                     <div class="foot-grid">
@@ -575,6 +605,7 @@ fn landing(l: Lang) -> impl IntoView {
                     <div class="foot-base"><span>{format!("© {} {}", t(l, "land.footer_copy"), t(l, "land.rights"))}</span><span>{t(l, "land.read_as")}</span></div>
                 </div>
             </footer>
+            }.into_any()}
         </div>
     }
 }

@@ -1,6 +1,9 @@
 //! Coordinator: people, teams, mentors, invites and milestones (gates).
 
-use super::{use_lang, ActionError, AppFrame, Avatar, ConfirmDelete, Empty, ErrorBox, Icon, Loading, PageHead};
+use super::{
+    use_lang, ActionError, AppFrame, Avatar, ConfirmDelete, Empty, ErrorBox, Icon, Loading,
+    PageHead,
+};
 use crate::api::*;
 use crate::i18n::{t, tf, Lang};
 use crate::types::*;

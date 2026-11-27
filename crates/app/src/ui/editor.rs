@@ -431,7 +431,13 @@ fn TracksCard(tracks: Vec<TrackDto>, modules: Vec<AdminModule>, a: Acts) -> impl
     }
 }
 
-fn module_panel(l: Lang, d: &MapAdmin, m: AdminModule, a: Acts, selected: RwSignal<Option<i64>>) -> impl IntoView {
+fn module_panel(
+    l: Lang,
+    d: &MapAdmin,
+    m: AdminModule,
+    a: Acts,
+    selected: RwSignal<Option<i64>>,
+) -> impl IntoView {
     let mid = m.id;
     let others: Vec<(i64, String)> = d
         .modules
@@ -618,7 +624,11 @@ fn ItemsEditor(module_id: i64, items: Vec<AdminItem>, a: Acts) -> impl IntoView 
 /// Quiz question editor: question, options (add, remove, reorder) and the
 /// right answer marked with a radio button. Saved as JSON.
 #[component]
-fn QuizEditor(module_id: i64, item: Option<AdminItem>, action: ServerAction<SaveQuizItem>) -> impl IntoView {
+fn QuizEditor(
+    module_id: i64,
+    item: Option<AdminItem>,
+    action: ServerAction<SaveQuizItem>,
+) -> impl IntoView {
     let l = use_lang();
     let item_id = item.as_ref().map(|i| i.id);
     let question = RwSignal::new(item.as_ref().map(|i| i.title.clone()).unwrap_or_default());
@@ -628,7 +638,13 @@ fn QuizEditor(module_id: i64, item: Option<AdminItem>, action: ServerAction<Save
         .filter(|o| o.len() >= 2)
         .unwrap_or_else(|| vec![String::new(), String::new()]);
     // options carry a stable key so inputs keep focus while editing
-    let opts = RwSignal::new(start_opts.into_iter().enumerate().map(|(i, o)| (i as u32, o)).collect::<Vec<_>>());
+    let opts = RwSignal::new(
+        start_opts
+            .into_iter()
+            .enumerate()
+            .map(|(i, o)| (i as u32, o))
+            .collect::<Vec<_>>(),
+    );
     let next_key = RwSignal::new(100u32);
     let answer = RwSignal::new(item.as_ref().and_then(|i| i.answer).unwrap_or(0));
     let group = format!("ans-{}-{}", module_id, item_id.unwrap_or(0));
@@ -687,7 +703,11 @@ fn QuizEditor(module_id: i64, item: Option<AdminItem>, action: ServerAction<Save
 }
 
 #[component]
-fn ModuleForm(action: ServerAction<SaveModule>, tracks: Vec<TrackDto>, m: Option<AdminModule>) -> impl IntoView {
+fn ModuleForm(
+    action: ServerAction<SaveModule>,
+    tracks: Vec<TrackDto>,
+    m: Option<AdminModule>,
+) -> impl IntoView {
     let l = use_lang();
     let id = m.as_ref().map(|m| m.id.to_string()).unwrap_or_default();
     let cur_track = m.as_ref().map(|m| m.track_id).unwrap_or(0);
@@ -728,4 +748,3 @@ fn ModuleForm(action: ServerAction<SaveModule>, tracks: Vec<TrackDto>, m: Option
         </ActionForm>
     }
 }
-

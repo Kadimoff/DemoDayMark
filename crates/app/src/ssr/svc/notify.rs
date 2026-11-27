@@ -40,10 +40,11 @@ pub async fn owner_users(pool: &PgPool, owner: Owner) -> AppResult<Vec<i64>> {
     Ok(match owner {
         Owner::User(u) => vec![u],
         Owner::Team(t) => {
-            let v: Vec<(i64,)> = sqlx::query_as("select user_id from team_members where team_id = $1")
-                .bind(t)
-                .fetch_all(pool)
-                .await?;
+            let v: Vec<(i64,)> =
+                sqlx::query_as("select user_id from team_members where team_id = $1")
+                    .bind(t)
+                    .fetch_all(pool)
+                    .await?;
             v.into_iter().map(|x| x.0).collect()
         }
     })
@@ -51,12 +52,13 @@ pub async fn owner_users(pool: &PgPool, owner: Owner) -> AppResult<Vec<i64>> {
 
 /// Participants a task is assigned to.
 pub async fn task_users(pool: &PgPool, program_id: i64, task_id: i64) -> AppResult<Vec<i64>> {
-    let (kind, team, user): (String, Option<i64>, Option<i64>) =
-        sqlx::query_as("select assignee_kind, team_id, user_id from tasks where id = $1 and program_id = $2")
-            .bind(task_id)
-            .bind(program_id)
-            .fetch_one(pool)
-            .await?;
+    let (kind, team, user): (String, Option<i64>, Option<i64>) = sqlx::query_as(
+        "select assignee_kind, team_id, user_id from tasks where id = $1 and program_id = $2",
+    )
+    .bind(task_id)
+    .bind(program_id)
+    .fetch_one(pool)
+    .await?;
     Ok(match kind.as_str() {
         "team" => owner_users(pool, Owner::Team(team.unwrap_or(0))).await?,
         "user" => user.into_iter().collect(),
@@ -155,10 +157,12 @@ pub async fn mark_read(pool: &PgPool, ctx: &AuthCtx, id: Option<i64>) -> AppResu
             }
         }
         None => {
-            sqlx::query("update notifications set read_at = now() where user_id = $1 and read_at is null")
-                .bind(ctx.user_id)
-                .execute(pool)
-                .await?;
+            sqlx::query(
+                "update notifications set read_at = now() where user_id = $1 and read_at is null",
+            )
+            .bind(ctx.user_id)
+            .execute(pool)
+            .await?;
         }
     }
     Ok(())

@@ -58,7 +58,22 @@ pub async fn review_queue(pool: &PgPool, ctx: &AuthCtx) -> AppResult<ReviewQueue
     let mut waiting = Vec::new();
     let mut done = Vec::new();
     let now = chrono::Utc::now();
-    for (sid, tid, title, team, user, version, at, due, decision, by, has_link, has_text, has_file) in rows {
+    for (
+        sid,
+        tid,
+        title,
+        team,
+        user,
+        version,
+        at,
+        due,
+        decision,
+        by,
+        has_link,
+        has_text,
+        has_file,
+    ) in rows
+    {
         let item = QueueItem {
             submission_id: sid,
             task_id: tid,

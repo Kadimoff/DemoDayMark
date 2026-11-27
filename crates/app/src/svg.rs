@@ -380,7 +380,10 @@ pub fn radar(skills: &[SkillScore], reference: Option<&[f64]>, label: &str) -> S
     }
     let pt = |i: usize, v: f64| {
         let a = -std::f64::consts::FRAC_PI_2 + (i as f64 * std::f64::consts::TAU) / n as f64;
-        (cx + a.cos() * rr * (v / 100.0), cy + a.sin() * rr * (v / 100.0))
+        (
+            cx + a.cos() * rr * (v / 100.0),
+            cy + a.sin() * rr * (v / 100.0),
+        )
     };
     let poly = |vals: &[f64]| {
         vals.iter()

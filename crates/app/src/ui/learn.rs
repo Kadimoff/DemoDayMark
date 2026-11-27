@@ -61,7 +61,9 @@ pub fn TaskList(
 
 pub fn activity_dot(kind: &str) -> &'static str {
     match kind {
-        "review_accepted" | "module_done" | "gate_approved" | "practical_ok" => "timeline__dot--pos",
+        "review_accepted" | "module_done" | "gate_approved" | "practical_ok" => {
+            "timeline__dot--pos"
+        }
         "review_revise" | "practical_back" | "quiz_failed" => "timeline__dot--neg",
         "submitted" | "task_created" | "practical_sent" | "task_started" => "timeline__dot--accent",
         _ => "",
@@ -106,18 +108,35 @@ pub fn ActivityList(rows: Vec<ActivityRow>) -> impl IntoView {
 pub fn ScoreBlock(b: Breakdown, w: Weights) -> impl IntoView {
     let l = use_lang();
     let parts = [
-        ("rank.c_xp", b.xp_pts, "", tf(l, "rank.how_xp", &[&b.xp_earned.to_string(), &pct(b.xp_ratio)])),
+        (
+            "rank.c_xp",
+            b.xp_pts,
+            "",
+            tf(
+                l,
+                "rank.how_xp",
+                &[&b.xp_earned.to_string(), &pct(b.xp_ratio)],
+            ),
+        ),
         (
             "rank.c_quality",
             b.quality_pts,
             "--2",
-            tf(l, "rank.how_quality", &[&b.quality_n.to_string(), &pct(b.quality)]),
+            tf(
+                l,
+                "rank.how_quality",
+                &[&b.quality_n.to_string(), &pct(b.quality)],
+            ),
         ),
         (
             "rank.c_on_time",
             b.on_time_pts,
             "--3",
-            tf(l, "rank.how_on_time", &[&b.on_time_hits.to_string(), &b.on_time_n.to_string()]),
+            tf(
+                l,
+                "rank.how_on_time",
+                &[&b.on_time_hits.to_string(), &b.on_time_n.to_string()],
+            ),
         ),
     ];
     let dd = w.demoday > 0.0;
@@ -337,12 +356,29 @@ pub fn MapView() -> impl IntoView {
     }
 }
 
-fn map_body(l: Lang, d: MapData, list_view: RwSignal<bool>, selected: RwSignal<Option<i64>>) -> impl IntoView {
+fn map_body(
+    l: Lang,
+    d: MapData,
+    list_view: RwSignal<bool>,
+    selected: RwSignal<Option<i64>>,
+) -> impl IntoView {
     let done = d.modules.iter().filter(|m| m.state == "done").count();
     let sub = if d.personal {
-        tf(l, "map.sub_personal", &[&done.to_string(), &d.modules.len().to_string(), &d.xp.to_string()])
+        tf(
+            l,
+            "map.sub_personal",
+            &[
+                &done.to_string(),
+                &d.modules.len().to_string(),
+                &d.xp.to_string(),
+            ],
+        )
     } else {
-        tf(l, "map.sub_staff", &[&d.modules.len().to_string(), &d.tracks.len().to_string()])
+        tf(
+            l,
+            "map.sub_staff",
+            &[&d.modules.len().to_string(), &d.tracks.len().to_string()],
+        )
     };
     let default_sel = d
         .modules
@@ -493,8 +529,18 @@ fn module_panel(l: Lang, d: &MapData, m: MapModule) -> impl IntoView {
             .map(|x| x.title.clone())
             .unwrap_or_default()
     };
-    let pre: Vec<String> = d.edges.iter().filter(|e| e.0 == m.id).map(|e| title_of(e.1)).collect();
-    let opens: Vec<String> = d.edges.iter().filter(|e| e.1 == m.id).map(|e| title_of(e.0)).collect();
+    let pre: Vec<String> = d
+        .edges
+        .iter()
+        .filter(|e| e.0 == m.id)
+        .map(|e| title_of(e.1))
+        .collect();
+    let opens: Vec<String> = d
+        .edges
+        .iter()
+        .filter(|e| e.1 == m.id)
+        .map(|e| title_of(e.0))
+        .collect();
     let ck = format!("check.{}", m.check_kind);
     let locked = m.state == "locked";
     view! {
@@ -581,7 +627,12 @@ fn module_body(
         .filter(|i| i.kind == "topic" || i.kind == "material")
         .cloned()
         .collect();
-    let quiz_items: Vec<ItemDto> = m.items.iter().filter(|i| i.kind == "quiz").cloned().collect();
+    let quiz_items: Vec<ItemDto> = m
+        .items
+        .iter()
+        .filter(|i| i.kind == "quiz")
+        .cloned()
+        .collect();
     let prac_items: Vec<ItemDto> = m
         .items
         .iter()
@@ -796,9 +847,16 @@ pub fn RankingView() -> impl IntoView {
 
 fn ranking_body(l: Lang, r: RankingData, teams_tab: RwSignal<bool>) -> impl IntoView {
     let w = r.weights;
-    let sub = tf(l, "rank.sub", &[&r.people.len().to_string(), &r.teams.len().to_string()]);
-    let mine = r.me.and_then(|me| r.people.iter().find(|p| p.id == me).cloned());
-    let my_team = r.my_team.and_then(|tm| r.teams.iter().find(|p| p.id == tm).cloned());
+    let sub = tf(
+        l,
+        "rank.sub",
+        &[&r.people.len().to_string(), &r.teams.len().to_string()],
+    );
+    let mine =
+        r.me.and_then(|me| r.people.iter().find(|p| p.id == me).cloned());
+    let my_team = r
+        .my_team
+        .and_then(|tm| r.teams.iter().find(|p| p.id == tm).cloned());
     let sizes = r.team_sizes.clone();
     let n_people = r.people.len();
     let formula = format!(
@@ -809,7 +867,11 @@ fn ranking_body(l: Lang, r: RankingData, teams_tab: RwSignal<bool>) -> impl Into
         t(l, "rank.c_quality_short"),
         w.on_time * 100.0,
         t(l, "rank.c_on_time_short"),
-        if w.demoday > 0.0 { format!(" + {:.0}% DemoDay", w.demoday * 100.0) } else { String::new() }
+        if w.demoday > 0.0 {
+            format!(" + {:.0}% DemoDay", w.demoday * 100.0)
+        } else {
+            String::new()
+        }
     );
     view! {
         <PageHead title=t(l, "rank.title") sub=sub>
@@ -885,7 +947,8 @@ pub fn RankTable(
 ) -> impl IntoView {
     let l = use_lang();
     if rows.is_empty() {
-        return view! { <div class="card"><Empty icon="trophy" title=t(l, "rank.empty") /></div> }.into_any();
+        return view! { <div class="card"><Empty icon="trophy" title=t(l, "rank.empty") /></div> }
+            .into_any();
     }
     view! {
         <div class="card card--flush">

@@ -1219,3 +1219,392 @@ async fn demo_seed_builds_a_consistent_programme() {
     );
     db.drop().await;
 }
+
+#[tokio::test]
+async fn f2_editing_isolation_notifications_public_board() {
+    use app::types::CriterionInput;
+    let db = TestDb::new().await;
+    let p = &db.pool;
+    let a = world(p, "fa").await;
+    let b = world(p, "fb").await;
+    let (am1, am2, _) = small_map(p, &a.coord).await;
+    let (bm1, bm2, _) = small_map(p, &b.coord).await;
+    let ca = &a.coord;
+    let cb = &b.coord;
+    let btrack: (i64,) = sqlx::query_as("select track_id from modules where id = $1")
+        .bind(bm1)
+        .fetch_one(p)
+        .await
+        .unwrap();
+    let bitem: (i64,) = sqlx::query_as("select id from module_items where module_id = $1 limit 1")
+        .bind(bm1)
+        .fetch_one(p)
+        .await
+        .unwrap();
+    let brub = svc::admin::save_rubric(
+        p,
+        cb,
+        None,
+        "B rubric",
+        vec![CriterionInput {
+            title: "Q".into(),
+            max_score: 5,
+            weight: 1.0,
+        }],
+    )
+    .await
+    .unwrap();
+    let btask = svc::admin::create_task(p, cb, "B task", "", "all", "", 1.0, None, "any")
+        .await
+        .unwrap();
+    let binv = svc::admin::create_invite(p, cb, "participant", None, 5)
+        .await
+        .unwrap();
+    let binv_id: (i64,) = sqlx::query_as("select id from invites where code = $1")
+        .bind(&binv)
+        .fetch_one(p)
+        .await
+        .unwrap();
+    let bgate = svc::admin::save_milestone(p, cb, None, "B gate", &[bm1], &[])
+        .await
+        .unwrap();
+
+    // cross-org: every new editing endpoint answers NotFound
+    let nf = AppError::NotFound;
+    assert_eq!(
+        svc::admin::update_program(p, ca, b.program, "x", "incubation", "", "", false)
+            .await
+            .unwrap_err(),
+        nf
+    );
+    assert_eq!(
+        svc::admin::rename_track(p, ca, btrack.0, "x")
+            .await
+            .unwrap_err(),
+        nf
+    );
+    assert_eq!(
+        svc::admin::delete_track(p, ca, btrack.0).await.unwrap_err(),
+        nf
+    );
+    assert_eq!(
+        svc::admin::move_track(p, ca, btrack.0, true)
+            .await
+            .unwrap_err(),
+        nf
+    );
+    assert_eq!(svc::admin::delete_module(p, ca, bm2).await.unwrap_err(), nf);
+    assert_eq!(
+        svc::admin::move_module(p, ca, bm1, btrack.0, 3, 0)
+            .await
+            .unwrap_err(),
+        nf
+    );
+    assert_eq!(
+        svc::admin::update_item(p, ca, bitem.0, "x", "", None)
+            .await
+            .unwrap_err(),
+        nf
+    );
+    assert_eq!(
+        svc::admin::move_item(p, ca, bitem.0, false)
+            .await
+            .unwrap_err(),
+        nf
+    );
+    assert_eq!(
+        svc::admin::save_quiz_item(p, ca, bm2, None, "Q?", vec!["a".into(), "b".into()], 0)
+            .await
+            .unwrap_err(),
+        nf
+    );
+    assert_eq!(
+        svc::admin::save_rubric(
+            p,
+            ca,
+            Some(brub),
+            "x",
+            vec![CriterionInput {
+                title: "Q".into(),
+                max_score: 5,
+                weight: 1.0
+            }]
+        )
+        .await
+        .unwrap_err(),
+        nf
+    );
+    assert_eq!(
+        svc::admin::delete_rubric(p, ca, brub).await.unwrap_err(),
+        nf
+    );
+    assert_eq!(
+        svc::admin::update_task(p, ca, btask, "x", "", "all", "", 1.0, None, "any")
+            .await
+            .unwrap_err(),
+        nf
+    );
+    assert_eq!(svc::admin::delete_task(p, ca, btask).await.unwrap_err(), nf);
+    assert_eq!(
+        svc::admin::rename_team(p, ca, b.team_a, "x")
+            .await
+            .unwrap_err(),
+        nf
+    );
+    assert_eq!(
+        svc::admin::delete_team(p, ca, b.team_b).await.unwrap_err(),
+        nf
+    );
+    assert_eq!(
+        svc::admin::delete_invite(p, ca, binv_id.0)
+            .await
+            .unwrap_err(),
+        nf
+    );
+    assert_eq!(
+        svc::admin::save_milestone(p, ca, Some(bgate), "x", &[], &[])
+            .await
+            .unwrap_err(),
+        nf
+    );
+    assert_eq!(
+        svc::admin::delete_milestone(p, ca, bgate)
+            .await
+            .unwrap_err(),
+        nf
+    );
+    // a gate in A cannot reference B's modules
+    assert_eq!(
+        svc::admin::save_milestone(p, ca, None, "x", &[bm1], &[])
+            .await
+            .unwrap_err(),
+        nf
+    );
+
+    // participants and mentors cannot edit
+    for who in [&a.p1, &a.mentor] {
+        assert!(matches!(
+            svc::admin::delete_module(p, who, am1).await.unwrap_err(),
+            AppError::Forbidden | AppError::NotFound
+        ));
+        assert!(matches!(
+            svc::admin::update_program(p, who, a.program, "x", "incubation", "", "", true)
+                .await
+                .unwrap_err(),
+            AppError::Forbidden | AppError::NotFound
+        ));
+        assert!(matches!(
+            svc::admin::save_quiz_item(p, who, am2, None, "Q?", vec!["a".into(), "b".into()], 0)
+                .await
+                .unwrap_err(),
+            AppError::Forbidden | AppError::NotFound
+        ));
+    }
+
+    // own org: edits work, guarded deletes refuse while in use
+    let atrack: (i64,) = sqlx::query_as("select track_id from modules where id = $1")
+        .bind(am1)
+        .fetch_one(p)
+        .await
+        .unwrap();
+    svc::admin::move_module(p, ca, am2, atrack.0, 4, 1)
+        .await
+        .unwrap();
+    let (x, y): (i32, i32) = sqlx::query_as("select x, y from modules where id = $1")
+        .bind(am2)
+        .fetch_one(p)
+        .await
+        .unwrap();
+    assert_eq!((x, y), (4, 1));
+    assert!(
+        svc::admin::delete_track(p, ca, atrack.0).await.is_err(),
+        "track with modules"
+    );
+    assert!(
+        svc::admin::save_quiz_item(p, ca, am2, None, "Q?", vec!["only".into()], 0)
+            .await
+            .is_err()
+    );
+    assert!(
+        svc::admin::save_quiz_item(p, ca, am2, None, "Q?", vec!["a".into(), "b".into()], 5)
+            .await
+            .is_err()
+    );
+    let q = svc::admin::save_quiz_item(
+        p,
+        ca,
+        am2,
+        None,
+        "Q3",
+        vec!["a".into(), "b".into(), "c".into()],
+        1,
+    )
+    .await
+    .unwrap();
+    svc::admin::save_quiz_item(
+        p,
+        ca,
+        am2,
+        Some(q),
+        "Q3 edited",
+        vec!["c".into(), "a".into()],
+        0,
+    )
+    .await
+    .unwrap();
+    svc::admin::move_item(p, ca, q, true).await.unwrap();
+    svc::admin::update_program(
+        p,
+        ca,
+        a.program,
+        "Renamed",
+        "hackathon",
+        "2026-10-01",
+        "2026-11-01",
+        true,
+    )
+    .await
+    .unwrap();
+    assert!(svc::admin::update_program(
+        p,
+        ca,
+        a.program,
+        "R",
+        "hackathon",
+        "2026-12-01",
+        "2026-11-01",
+        true
+    )
+    .await
+    .is_err());
+
+    // notifications: new task, then review result, unread counts and mark read
+    let task = svc::admin::create_task(p, ca, "Interview 5 users", "", "all", "", 1.0, None, "any")
+        .await
+        .unwrap();
+    let n1 = svc::notify::list(p, &a.p1).await.unwrap();
+    assert!(n1
+        .iter()
+        .any(|n| n.kind == "task_new" && n.link == format!("/tasks/{task}")));
+    assert!(svc::notify::list(p, &b.p1)
+        .await
+        .unwrap()
+        .iter()
+        .all(|n| n.kind != "task_new" || !n.subject.contains("Interview")));
+    let sub =
+        svc::tasks::create_submission(p, &a.p1, task, Some("https://x.org".into()), None, None)
+            .await
+            .unwrap();
+    svc::review::submit_review(p, &a.mentor, sub, vec![], "good".into(), true)
+        .await
+        .unwrap();
+    let n1 = svc::notify::list(p, &a.p1).await.unwrap();
+    assert!(n1.iter().any(|n| n.kind == "review_accepted"));
+    assert!(svc::notify::unread(p, &a.p1).await.unwrap() >= 2);
+    // a user cannot mark someone else's notification
+    let other = svc::notify::list(p, &a.p2).await.unwrap();
+    if let Some(n) = other.first() {
+        svc::notify::mark_read(p, &a.p1, Some(n.id)).await.ok();
+        assert!(!svc::notify::list(p, &a.p2).await.unwrap()[0].read);
+    }
+    svc::notify::mark_read(p, &a.p1, None).await.unwrap();
+    assert_eq!(svc::notify::unread(p, &a.p1).await.unwrap(), 0);
+    // task with hand-ins cannot be deleted
+    assert!(svc::admin::delete_task(p, ca, task).await.is_err());
+
+    // public leaderboard: on for A, off (default) for B
+    let slug_a = "fa";
+    let pr = svc::public::ranking(p, slug_a, a.program).await.unwrap();
+    assert_eq!(pr.people.len(), 3);
+    assert!(svc::public::ranking(p, "fb", b.program).await.is_err());
+    assert!(svc::public::ranking(p, "fb", a.program).await.is_err());
+    let app = server::build_app(state(p));
+    let (st, _, body) = http(&app, get(&format!("/o/fa/p/{}/reytinq", a.program), None)).await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(
+        body.contains("Aysel") && !body.contains("fa-p1"),
+        "display names only"
+    );
+    let (st, _, _) = http(&app, get(&format!("/o/fb/p/{}/reytinq", b.program), None)).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    // contact requests: stored, honeypot ignored, visible to root only
+    svc::public::create_request(
+        p,
+        "Leyla",
+        "Uni",
+        "l@example.org",
+        "",
+        "practicum",
+        "hi",
+        "az",
+        "",
+    )
+    .await
+    .unwrap();
+    svc::public::create_request(
+        p,
+        "Bot",
+        "",
+        "b@example.org",
+        "",
+        "other",
+        "",
+        "en",
+        "http://spam",
+    )
+    .await
+    .unwrap();
+    assert!(
+        svc::public::create_request(p, "", "", "", "", "other", "", "az", "")
+            .await
+            .is_err()
+    );
+    let rd = svc::account::root_data(p, &a.root).await.unwrap();
+    assert_eq!(rd.requests.len(), 1);
+    assert_eq!(rd.stats.orgs, 2);
+    assert_eq!(
+        svc::account::root_data(p, ca).await.unwrap_err(),
+        AppError::Forbidden
+    );
+    assert_eq!(
+        svc::public::set_request_handled(p, ca, rd.requests[0].id, true)
+            .await
+            .unwrap_err(),
+        AppError::Forbidden
+    );
+
+    // exports: coordinator gets XLSX (zip), participant does not
+    let (_, h, _) = http(
+        &app,
+        form(
+            "/api/login",
+            &format!("username=fa-coord&password={PW}"),
+            None,
+        ),
+    )
+    .await;
+    let cookie = session_cookie(&h);
+    let res = app
+        .clone()
+        .oneshot(get("/export/ranking.xlsx", Some(&cookie)))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let bytes = http_body_util::BodyExt::collect(res.into_body())
+        .await
+        .unwrap()
+        .to_bytes();
+    assert_eq!(&bytes[..2], b"PK");
+    let (st, _, _) = http(&app, get("/export/tasks.xlsx", Some(&cookie))).await;
+    assert_eq!(st, StatusCode::OK);
+    let (_, h, _) = http(
+        &app,
+        form("/api/login", &format!("username=fa-p1&password={PW}"), None),
+    )
+    .await;
+    let pcookie = session_cookie(&h);
+    let (st, _, _) = http(&app, get("/export/tasks.xlsx", Some(&pcookie))).await;
+    assert_ne!(st, StatusCode::OK);
+    db.drop().await;
+}
