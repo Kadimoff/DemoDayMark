@@ -73,7 +73,13 @@ need() { # crate binary version
 need cargo-chef cargo-chef "$(dockerfile_ver cargo-chef)"
 need cargo-leptos cargo-leptos "$(dockerfile_ver cargo-leptos)"
 need wasm-bindgen-cli wasm-bindgen "$(dockerfile_ver wasm-bindgen-cli)"
-need wasm-opt wasm-opt "$(dockerfile_ver wasm-opt)"
+if [ -n "${DRYRUN_WASM_OPT:-}" ]; then
+  # hosts without a C++ toolchain cannot build binaryen from the wasm-opt crate
+  echo "wasm-opt from DRYRUN_WASM_OPT ($("$DRYRUN_WASM_OPT" --version)), NOT the Dockerfile version"
+  ln -sf "$DRYRUN_WASM_OPT" "$TOOLS/bin/wasm-opt"
+else
+  need wasm-opt wasm-opt "$(dockerfile_ver wasm-opt)"
+fi
 export PATH="$TOOLS/bin:$PATH"
 # Docker's HOME has no cargo-leptos cache: use an empty one
 export XDG_CACHE_HOME="$WORK/cache"
