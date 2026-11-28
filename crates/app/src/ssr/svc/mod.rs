@@ -6,6 +6,8 @@ pub mod account;
 pub mod admin;
 pub mod facts;
 pub mod learn;
+pub mod notify;
+pub mod public;
 pub mod review;
 pub mod tasks;
 

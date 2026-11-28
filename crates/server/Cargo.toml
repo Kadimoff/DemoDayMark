@@ -18,7 +18,7 @@ leptos_meta = { workspace = true, features = ["ssr"] }
 leptos_router = { workspace = true, features = ["ssr"] }
 leptos_axum = { workspace = true }
 axum = { version = "0.8", features = ["multipart", "macros", "ws"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "process", "signal"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "process", "signal", "net", "io-util", "time"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["fs", "trace", "compression-gzip", "set-header"] }
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "macros", "migrate", "uuid", "chrono", "json"] }
@@ -32,11 +32,11 @@ http-body-util = "0.1"
 # F2 DemoDay (branch f2-demoday)
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
-rust_xlsxwriter = "0.89"
 rusqlite = { version = "0.32", features = ["bundled"] }
 sha2 = "0.10"
 hex = "0.4"
 argon2 = "0.5"
+rust_xlsxwriter = { version = "0.104", default-features = false }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "test-util"] }

@@ -48,7 +48,7 @@ http = { version = "1", optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"], optional = true }
 tracing = { version = "0.1", optional = true }
 web-sys = { version = "0.3", features = [
-  "Window", "Document", "HtmlElement", "Storage", "Location", "Element",
+  "Window", "Document", "HtmlElement", "Storage", "Location", "Element", "MediaQueryList", "PointerEvent",
   # F2 DemoDay (branch f2-demoday)
   "WebSocket", "MessageEvent", "CloseEvent", "BinaryType", "Request", "RequestInit", "RequestCredentials",
   "Headers", "Response", "FormData", "HtmlFormElement", "Navigator", "Clipboard", "AudioContext",

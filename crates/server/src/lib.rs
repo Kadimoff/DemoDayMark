@@ -4,6 +4,7 @@
 // F2 DemoDay (branch f2-demoday)
 pub mod demoday;
 pub mod seed;
+pub mod xlsx;
 
 use app::ssr::auth::{self, AuthCtx, SESSION_COOKIE};
 use app::ssr::svc::tasks::{allowed_extension, FileMeta, MAX_UPLOAD_MB};
@@ -82,6 +83,9 @@ pub fn build_app(state: AppState) -> Router {
     Router::new()
         .route("/logout", post(logout))
         .route("/export/ranking.csv", get(export_csv))
+        .route("/export/ranking.xlsx", get(export_ranking_xlsx))
+        .route("/export/tasks.csv", get(export_tasks_csv))
+        .route("/export/tasks.xlsx", get(export_tasks_xlsx))
         .route(
             "/upload/task/{id}",
             post(upload).layer(DefaultBodyLimit::max(
@@ -90,6 +94,19 @@ pub fn build_app(state: AppState) -> Router {
         )
         .route("/files/{id}", get(download))
         .route("/healthz", get(health))
+        .route("/api/health", get(health))
+        // old munsif.im (Node) addresses keep working
+        .route("/admin", get(|| legacy_to("/demoday/live")))
+        .route("/admin/", get(|| legacy_to("/demoday/live")))
+        .route("/admin/pult", get(|| legacy_to("/demoday/pult")))
+        .route("/admin/qr", get(|| legacy_to("/demoday/qr")))
+        .route("/admin/setup", get(|| legacy_to("/demoday")))
+        .route("/admin/programs", get(|| legacy_to("/panel/programs")))
+        .route("/admin/orgs", get(|| legacy_to("/root")))
+        .route("/admin/{*rest}", get(|| legacy_to("/demoday")))
+        .route("/stage/control", get(|| legacy_to("/demoday/pult")))
+        .route("/team", get(|| legacy_to("/komanda")))
+        .route("/o/{slug}/team", get(|| legacy_to("/komanda")))
         .route("/join", get(join_redirect))
         .nest_service("/style", ServeDir::new(style_dir))
         // F2 DemoDay (branch f2-demoday): JSON API + WebSocket under /dd
@@ -183,12 +200,12 @@ pub fn page_rule(path: &str) -> Option<&'static [&'static str]> {
     let seg = |p: &str| path == p || path.starts_with(&format!("{p}/"));
     if seg("/root") {
         Some(&["root"])
-    } else if seg("/admin") || seg("/demoday") {
+    } else if seg("/panel") || seg("/demoday") {
         // F2 DemoDay (branch f2-demoday): /demoday is a coordinator page
         Some(&["coordinator"])
     } else if seg("/review") {
         Some(&["coordinator", "mentor"])
-    } else if seg("/home") || seg("/tasks") || seg("/team") {
+    } else if seg("/home") || seg("/tasks") || seg("/my-team") {
         Some(&["participant", "coordinator", "mentor"])
     } else if seg("/map")
         || seg("/modules")
@@ -198,7 +215,7 @@ pub fn page_rule(path: &str) -> Option<&'static [&'static str]> {
         || seg("/profile")
     {
         Some(MEMBER)
-    } else if seg("/settings") {
+    } else if seg("/settings") || seg("/notifications") || seg("/menu") {
         Some(ANY)
     } else {
         None
@@ -257,20 +274,73 @@ async fn join_redirect(
     }
 }
 
-async fn health(State(st): State<AppState>) -> Response {
-    match sqlx::query_as::<_, (i32,)>("select 1")
-        .fetch_one(&st.pool)
-        .await
-    {
-        Ok(_) => (
-            StatusCode::OK,
-            [(header::CONTENT_TYPE, "application/json")],
-            r#"{"ok":true}"#,
-        )
-            .into_response(),
-        Err(_) => (StatusCode::SERVICE_UNAVAILABLE, r#"{"ok":false}"#).into_response(),
+/// Redirect for an address of the old Node app.
+async fn legacy_to(to: &'static str) -> Redirect {
+    Redirect::to(to)
+}
+
+/// Startup status shown by the health endpoint (legacy import at start).
+pub static START_STATUS: std::sync::RwLock<Option<serde_json::Value>> =
+    std::sync::RwLock::new(None);
+
+pub fn set_start_status(key: &str, v: serde_json::Value) {
+    if let Ok(mut g) = START_STATUS.write() {
+        let obj = g.get_or_insert_with(|| serde_json::json!({}));
+        obj[key] = v;
     }
 }
+
+/// `/healthz`, `/api/health`: JSON `{ok, version, db, migrations, ...}`; 503 when the database is down.
+async fn health(State(st): State<AppState>) -> Response {
+    let db_ok = sqlx::query_as::<_, (i32,)>("select 1")
+        .fetch_one(&st.pool)
+        .await
+        .is_ok();
+    let migrations: Option<i64> = if db_ok {
+        sqlx::query_as::<_, (i64,)>("select count(*) from _sqlx_migrations where success")
+            .fetch_one(&st.pool)
+            .await
+            .ok()
+            .map(|r| r.0)
+    } else {
+        None
+    };
+    let mut body = serde_json::json!({
+        "ok": db_ok,
+        "version": VERSION,
+        "rev": GIT_REV,
+        "db": if db_ok { "ok" } else { "down" },
+        "migrations": migrations,
+    });
+    if let Ok(g) = START_STATUS.read() {
+        if let Some(extra) = g.as_ref().and_then(|v| v.as_object()) {
+            for (k, v) in extra {
+                body[k] = v.clone();
+            }
+        }
+    }
+    let code = if db_ok {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    };
+    (
+        code,
+        [
+            (header::CONTENT_TYPE, "application/json"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        body.to_string(),
+    )
+        .into_response()
+}
+
+/// Crate version; `GIT_REV` (set by the Docker build) is reported as `rev`.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const GIT_REV: &str = match option_env!("GIT_REV") {
+    Some(r) => r,
+    None => "dev",
+};
 
 async fn export_csv(State(st): State<AppState>, req: Request) -> Response {
     let Some(ctx) = req.extensions().get::<AuthCtx>().cloned() else {
@@ -290,6 +360,63 @@ async fn export_csv(State(st): State<AppState>, req: Request) -> Response {
         )
             .into_response(),
         Err(e) => err_response(e),
+    }
+}
+
+fn file_response(bytes: Vec<u8>, mime: &'static str, name: &str) -> Response {
+    let mut res = Response::new(Body::from(bytes));
+    let h = res.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
+    if let Ok(v) = HeaderValue::from_str(&format!("attachment; filename=\"{name}\"")) {
+        h.insert(header::CONTENT_DISPOSITION, v);
+    }
+    res
+}
+
+async fn export_tasks_csv(State(st): State<AppState>, req: Request) -> Response {
+    let Some(ctx) = req.extensions().get::<AuthCtx>().cloned() else {
+        return err_response(AppError::Unauthorized);
+    };
+    match svc::admin::tasks_csv(&st.pool, &ctx).await {
+        Ok(csv) => file_response(
+            format!("\u{feff}{csv}").into_bytes(),
+            "text/csv; charset=utf-8",
+            "task-results.csv",
+        ),
+        Err(e) => err_response(e),
+    }
+}
+
+const XLSX_MIME: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+async fn export_ranking_xlsx(State(st): State<AppState>, req: Request) -> Response {
+    let Some(ctx) = req.extensions().get::<AuthCtx>().cloned() else {
+        return err_response(AppError::Unauthorized);
+    };
+    if !(ctx.is_coordinator() || ctx.is_mentor()) {
+        return err_response(AppError::Forbidden);
+    }
+    let data = match svc::learn::ranking(&st.pool, &ctx).await {
+        Ok(d) => d,
+        Err(e) => return err_response(e),
+    };
+    match xlsx::ranking(&data, &ctx.lang, &ctx.program_name) {
+        Ok(bytes) => file_response(bytes, XLSX_MIME, "ranking.xlsx"),
+        Err(e) => err_response(AppError::Internal(e)),
+    }
+}
+
+async fn export_tasks_xlsx(State(st): State<AppState>, req: Request) -> Response {
+    let Some(ctx) = req.extensions().get::<AuthCtx>().cloned() else {
+        return err_response(AppError::Unauthorized);
+    };
+    let rows = match svc::admin::task_results(&st.pool, &ctx).await {
+        Ok(r) => r,
+        Err(e) => return err_response(e),
+    };
+    match xlsx::tasks(&rows, &ctx.lang) {
+        Ok(bytes) => file_response(bytes, XLSX_MIME, "task-results.xlsx"),
+        Err(e) => err_response(AppError::Internal(e)),
     }
 }
 
@@ -416,7 +543,7 @@ mod tests {
         assert_eq!(page_rule("/login"), None);
         assert_eq!(page_rule("/join/ABC"), None);
         assert_eq!(page_rule("/root"), Some(&["root"][..]));
-        assert_eq!(page_rule("/admin/map"), Some(&["coordinator"][..]));
+        assert_eq!(page_rule("/panel/map"), Some(&["coordinator"][..]));
         assert!(page_rule("/review/3").unwrap().contains(&"mentor"));
         assert!(!page_rule("/review").unwrap().contains(&"participant"));
         assert!(page_rule("/modules/1").unwrap().contains(&"participant"));

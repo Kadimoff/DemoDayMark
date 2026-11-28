@@ -16,10 +16,15 @@ use std::collections::HashMap;
 
 pub fn task_row(f: &Facts, t: &super::facts::TaskFact, o: Owner) -> TaskRow {
     let st = f.status(t.id, o);
+    let soon = st.can_submit()
+        && t.due_at
+            .map(|d| d >= f.now && d - f.now <= 48 * 3600)
+            .unwrap_or(false);
     TaskRow {
         id: t.id,
         title: t.title.clone(),
         due: fmt_epoch(t.due_at),
+        soon,
         due_ts: t.due_at,
         status: st.code().to_string(),
         overdue: domain::task::is_overdue(t.due_at, f.now, st),
@@ -68,6 +73,69 @@ pub async fn recent_activity(
         .collect())
 }
 
+/// Share of topics and materials marked per module for a user.
+pub async fn marked_share(
+    pool: &PgPool,
+    program_id: i64,
+    user: i64,
+) -> AppResult<HashMap<i64, f64>> {
+    let rows: Vec<(i64, i64, i64)> = sqlx::query_as(
+        "select i.module_id, count(*), count(mk.item_id) from module_items i join modules m on m.id = i.module_id
+           left join module_item_marks mk on mk.item_id = i.id and mk.user_id = $2
+          where m.program_id = $1 and i.kind in ('topic', 'material') group by i.module_id",
+    )
+    .bind(program_id)
+    .bind(user)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(m, all, done)| {
+            (
+                m,
+                if all > 0 {
+                    done as f64 / all as f64
+                } else {
+                    0.0
+                },
+            )
+        })
+        .collect())
+}
+
+/// Milestone gates placed on the map after the last column of their modules.
+pub async fn map_gates(
+    pool: &PgPool,
+    program_id: i64,
+    team: Option<i64>,
+) -> AppResult<Vec<MapGate>> {
+    let rows: Vec<(i64, String, Option<i32>, bool)> = sqlx::query_as(
+        "select ms.id, ms.title,
+                (select max(m.pos_x) from milestone_requirements r join modules m on m.id = r.module_id
+                  where r.milestone_id = ms.id),
+                exists(select 1 from milestone_status st where st.milestone_id = ms.id and st.team_id = $2)
+           from milestones ms where ms.program_id = $1 order by ms.position, ms.id",
+    )
+    .bind(program_id)
+    .bind(team)
+    .fetch_all(pool)
+    .await?;
+    let max_x: Option<(Option<i32>,)> =
+        sqlx::query_as("select max(pos_x) from modules where program_id = $1")
+            .bind(program_id)
+            .fetch_optional(pool)
+            .await?;
+    let last = max_x.and_then(|x| x.0).unwrap_or(0);
+    Ok(rows
+        .into_iter()
+        .map(|(_, title, x, passed)| MapGate {
+            title,
+            at: x.map(|x| x as f64 + 0.5).unwrap_or(last as f64 + 0.45),
+            passed,
+        })
+        .collect())
+}
+
 pub async fn home(pool: &PgPool, ctx: &AuthCtx) -> AppResult<HomeData> {
     let p = ctx.program()?;
     let f = Facts::load(pool, p).await?;
@@ -99,17 +167,55 @@ pub async fn home(pool: &PgPool, ctx: &AuthCtx) -> AppResult<HomeData> {
             .collect();
     let people = f.rank_people();
     let mine = people.iter().find(|r| r.key == me);
+    let current_module = match current {
+        Some(m) => {
+            let topics: Vec<(String, bool)> = sqlx::query_as(
+                "select i.title, exists(select 1 from module_item_marks mk where mk.item_id = i.id and mk.user_id = $2)
+                   from module_items i where i.module_id = $1 and i.kind in ('topic', 'material')
+                  order by i.position, i.id",
+            )
+            .bind(m.id)
+            .bind(me)
+            .fetch_all(pool)
+            .await?;
+            let done = topics.iter().filter(|t| t.1).count();
+            let unlocks = f
+                .prereqs
+                .iter()
+                .filter(|(_, pre)| *pre == m.id)
+                .filter_map(|(mm, _)| f.modules.iter().find(|x| x.id == *mm))
+                .map(|x| x.title.clone())
+                .collect();
+            Some(ModuleCard {
+                id: m.id,
+                title: m.title.clone(),
+                track: track_names.get(&m.track_id).cloned().unwrap_or_default(),
+                state: states[&m.id].code().into(),
+                xp: m.xp,
+                progress: if topics.is_empty() {
+                    0.0
+                } else {
+                    done as f64 / topics.len() as f64
+                },
+                topics,
+                unlocks,
+            })
+        }
+        None => None,
+    };
+    let (team_members, next_gate, team_place) = match &team {
+        Some((tid, _)) => {
+            let page = team_page(pool, ctx, Some(*tid)).await?;
+            let gate = page.gates.iter().find(|g| g.state != "approved").cloned();
+            (page.members, gate, page.place)
+        }
+        None => (vec![], None, None),
+    };
     Ok(HomeData {
         program_name: ctx.program_name.clone(),
         team: team.clone(),
         due_soon: open,
-        current_module: current.map(|m| ModuleCard {
-            id: m.id,
-            title: m.title.clone(),
-            track: track_names.get(&m.track_id).cloned().unwrap_or_default(),
-            state: states[&m.id].code().into(),
-            xp: m.xp,
-        }),
+        current_module,
         xp: f.xp_of(me),
         xp_total: f.xp_total(),
         place: mine.map(|r| r.place),
@@ -117,7 +223,12 @@ pub async fn home(pool: &PgPool, ctx: &AuthCtx) -> AppResult<HomeData> {
         score: mine.map(|r| r.breakdown.score).unwrap_or(0.0),
         modules_done: f.modules_done(me),
         modules_total: f.modules.len(),
-        recent: recent_activity(pool, p, team.map(|t| t.0), 6).await?,
+        recent: recent_activity(pool, p, team.as_ref().map(|t| t.0), 6).await?,
+        team_members,
+        next_gate,
+        team_place,
+        teams_total: f.teams.len(),
+        user_id: me,
     })
 }
 
@@ -144,28 +255,43 @@ pub async fn map_data(pool: &PgPool, ctx: &AuthCtx) -> AppResult<MapData> {
     let f = Facts::load(pool, p).await?;
     let personal = ctx.is_participant();
     let states = states_for(&f, personal.then_some(ctx.user_id));
-    let rows: Vec<(i64, i64, String, i32, i32, i32, String)> = sqlx::query_as(
-        "select id, track_id, title, pos_x, pos_y, xp, check_kind from modules where program_id = $1 order by id",
+    let rows: Vec<(i64, i64, String, i32, i32, i32, String, String)> = sqlx::query_as(
+        "select id, track_id, title, pos_x, pos_y, xp, check_kind, summary from modules where program_id = $1 order by id",
     )
     .bind(p)
     .fetch_all(pool)
     .await?;
+    let shares = if personal {
+        marked_share(pool, p, ctx.user_id).await?
+    } else {
+        HashMap::new()
+    };
+    let team = if personal {
+        team_of(pool, p, ctx.user_id).await?.map(|t| t.0)
+    } else {
+        None
+    };
     Ok(MapData {
         tracks: tracks(pool, p).await?,
         modules: rows
             .into_iter()
-            .map(|(id, track_id, title, x, y, xp, check_kind)| MapModule {
-                id,
-                track_id,
-                title,
-                x,
-                y,
-                xp,
-                state: states.get(&id).map(|s| s.code()).unwrap_or("open").into(),
-                check_kind,
-            })
+            .map(
+                |(id, track_id, title, x, y, xp, check_kind, summary)| MapModule {
+                    id,
+                    track_id,
+                    title,
+                    x,
+                    y,
+                    xp,
+                    state: states.get(&id).map(|s| s.code()).unwrap_or("open").into(),
+                    check_kind,
+                    progress: shares.get(&id).copied().unwrap_or(0.0),
+                    summary,
+                },
+            )
             .collect(),
         edges: f.prereqs.clone(),
+        gates: map_gates(pool, p, team).await?,
         personal,
         xp: if personal { f.xp_of(ctx.user_id) } else { 0 },
         xp_total: f.xp_total(),
@@ -271,6 +397,12 @@ pub async fn module_page(pool: &PgPool, ctx: &AuthCtx, module_id: i64) -> AppRes
         skills: skills
             .into_iter()
             .map(|(az, en, w)| (if ctx.lang == "en" { en } else { az }, w))
+            .collect(),
+        unlocks: f
+            .prereqs
+            .iter()
+            .filter(|(_, pre)| *pre == m.id)
+            .map(|(mm, _)| (*mm, titles.get(mm).cloned().unwrap_or_default()))
             .collect(),
     })
 }
@@ -474,12 +606,25 @@ pub async fn ranking(pool: &PgPool, ctx: &AuthCtx) -> AppResult<RankingData> {
             b: r.breakdown,
         })
         .collect();
+    let (public, slug): (bool, String) = sqlx::query_as(
+        "select p.public_leaderboard, o.slug from programs p join orgs o on o.id = p.org_id where p.id = $1",
+    )
+    .bind(p)
+    .fetch_one(pool)
+    .await?;
     Ok(RankingData {
         weights: f.weights.normalized(),
         people,
         teams,
         me: Some(ctx.user_id),
         my_team: f.team_of.get(&ctx.user_id).copied(),
+        can_export: ctx.is_coordinator() || ctx.is_mentor(),
+        public_url: public.then(|| format!("/o/{slug}/p/{p}/reytinq")),
+        team_sizes: f
+            .teams
+            .iter()
+            .map(|(id, _)| (*id, f.members_of(*id).len()))
+            .collect(),
     })
 }
 
@@ -541,6 +686,30 @@ pub async fn skill_profile(
         .map(|(id, az, en)| SkillScore {
             name: if lang == "en" { en } else { az },
             value: prof[&id],
+        })
+        .collect())
+}
+
+/// Median skill profile of all participants (radar reference line).
+pub async fn skill_median(pool: &PgPool, f: &Facts, program_id: i64) -> AppResult<Vec<f64>> {
+    let mut all: Vec<Vec<f64>> = Vec::new();
+    for (u, _) in &f.participants {
+        let prof = skill_profile(pool, f, program_id, *u, "az").await?;
+        all.push(prof.into_iter().map(|s| s.value).collect());
+    }
+    let n = all.first().map(|v| v.len()).unwrap_or(0);
+    Ok((0..n)
+        .map(|i| {
+            let mut col: Vec<f64> = all.iter().map(|v| v[i]).collect();
+            col.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            let m = col.len();
+            if m == 0 {
+                0.0
+            } else if m % 2 == 1 {
+                col[m / 2]
+            } else {
+                (col[m / 2 - 1] + col[m / 2]) / 2.0
+            }
         })
         .collect())
 }
@@ -634,54 +803,14 @@ pub async fn profile(pool: &PgPool, ctx: &AuthCtx, user_id: Option<i64>) -> AppR
         people: people.len(),
         b: mine.map(|r| r.breakdown.clone()),
         is_me: target == ctx.user_id,
+        weights: f.weights.normalized(),
+        median: skill_median(pool, &f, p).await?,
     })
 }
 
-pub async fn team_page(pool: &PgPool, ctx: &AuthCtx, team_id: Option<i64>) -> AppResult<TeamPage> {
-    let p = ctx.program()?;
-    let team_id = match team_id {
-        Some(t) => t,
-        None => team_of(pool, p, ctx.user_id)
-            .await?
-            .map(|t| t.0)
-            .ok_or(AppError::NotFound)?,
-    };
-    let name = super::ensure_team(pool, ctx, team_id).await?;
-    if ctx.is_mentor()
-        && !mentor_team_ids(pool, p, ctx.user_id)
-            .await?
-            .contains(&team_id)
-    {
-        return Err(AppError::NotFound);
-    }
-    let f = Facts::load(pool, p).await?;
+/// Milestone gates of a team with their requirement state.
+pub async fn team_gates(pool: &PgPool, f: &Facts, p: i64, team_id: i64) -> AppResult<Vec<GateDto>> {
     let member_ids: Vec<i64> = f.members_of(team_id);
-    let mut members: Vec<MemberRow> = f
-        .participants
-        .iter()
-        .filter(|(u, _)| member_ids.contains(u))
-        .map(|(u, n)| MemberRow {
-            id: *u,
-            name: n.clone(),
-            xp: f.xp_of(*u),
-            modules_done: f.modules_done(*u),
-        })
-        .collect();
-    members.sort_by(|a, b| b.xp.cmp(&a.xp).then(a.name.cmp(&b.name)));
-    let mentors: Vec<(String,)> = sqlx::query_as(
-        "select u.full_name from mentor_assignments ma join users u on u.id = ma.mentor_id
-          where ma.team_id = $1 order by u.full_name",
-    )
-    .bind(team_id)
-    .fetch_all(pool)
-    .await?;
-    let heat = f.heat(team_id);
-    let progress = if heat.is_empty() {
-        0.0
-    } else {
-        heat.iter().sum::<f64>() / heat.len() as f64
-    };
-    // milestone gates
     let ms: Vec<(i64, String, bool)> = sqlx::query_as(
         "select m.id, m.title, exists(select 1 from milestone_status s where s.milestone_id = m.id and s.team_id = $2)
            from milestones m where m.program_id = $1 order by m.position, m.id",
@@ -741,6 +870,65 @@ pub async fn team_page(pool: &PgPool, ctx: &AuthCtx, team_id: Option<i64>) -> Ap
             requirements: list,
         });
     }
+    Ok(gates)
+}
+
+pub async fn team_page(pool: &PgPool, ctx: &AuthCtx, team_id: Option<i64>) -> AppResult<TeamPage> {
+    let p = ctx.program()?;
+    let team_id = match team_id {
+        Some(t) => t,
+        None => team_of(pool, p, ctx.user_id)
+            .await?
+            .map(|t| t.0)
+            .ok_or(AppError::NotFound)?,
+    };
+    let name = super::ensure_team(pool, ctx, team_id).await?;
+    if ctx.is_mentor()
+        && !mentor_team_ids(pool, p, ctx.user_id)
+            .await?
+            .contains(&team_id)
+    {
+        return Err(AppError::NotFound);
+    }
+    let f = Facts::load(pool, p).await?;
+    let member_ids: Vec<i64> = f.members_of(team_id);
+    let ranked = f.rank_people();
+    let mut members: Vec<MemberRow> = f
+        .participants
+        .iter()
+        .filter(|(u, _)| member_ids.contains(u))
+        .map(|(u, n)| MemberRow {
+            id: *u,
+            name: n.clone(),
+            xp: f.xp_of(*u),
+            modules_done: f.modules_done(*u),
+            score: ranked
+                .iter()
+                .find(|r| r.key == *u)
+                .map(|r| r.breakdown.score)
+                .unwrap_or(0.0),
+        })
+        .collect();
+    members.sort_by(|a, b| {
+        b.score
+            .partial_cmp(&a.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.name.cmp(&b.name))
+    });
+    let mentors: Vec<(String,)> = sqlx::query_as(
+        "select u.full_name from mentor_assignments ma join users u on u.id = ma.mentor_id
+          where ma.team_id = $1 order by u.full_name",
+    )
+    .bind(team_id)
+    .fetch_all(pool)
+    .await?;
+    let heat = f.heat(team_id);
+    let progress = if heat.is_empty() {
+        0.0
+    } else {
+        heat.iter().sum::<f64>() / heat.len() as f64
+    };
+    let gates = team_gates(pool, &f, p, team_id).await?;
     let teams_rank = f.rank_teams();
     let mine = teams_rank.iter().find(|r| r.key == team_id);
     Ok(TeamPage {
@@ -801,5 +989,7 @@ pub async fn approve_gate(
         &format!("{}: {}", page.name, title),
     )
     .await;
+    let users = super::notify::owner_users(pool, Owner::Team(team_id)).await?;
+    super::notify::push(pool, &users, Some(p), "gate_passed", &title, "/my-team").await;
     Ok(())
 }

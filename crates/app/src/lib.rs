@@ -6,6 +6,7 @@ pub mod api;
 // F2 DemoDay (branch f2-demoday)
 pub mod demoday;
 pub mod i18n;
+pub mod icons;
 pub mod svg;
 pub mod types;
 pub mod ui;
@@ -18,7 +19,7 @@ use leptos::prelude::*;
 use leptos_meta::*;
 use leptos_router::{
     components::{Route, Router, Routes},
-    path,
+    path, SsrMode,
 };
 
 /// Version string used to bust caches of static CSS.
@@ -71,13 +72,15 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
     let styles: Vec<String> = if landing {
         vec![
             format!("/style/tokens.css?v={v}"),
-            format!("/style/design/components.css?v={v}"),
-            format!("/style/design/landing.css?v={v}"),
+            format!("/style/components.css?v={v}"),
+            format!("/style/landing.css?v={v}"),
         ]
     } else {
         vec![
             format!("/style/tokens.css?v={v}"),
+            format!("/style/components.css?v={v}"),
             format!("/style/app.css?v={v}"),
+            format!("/style/munsif.css?v={v}"),
         ]
     };
     view! {
@@ -134,6 +137,10 @@ pub fn App() -> impl IntoView {
                 <Route path=path!("/en") view=landing::LandingEnView />
                 <Route path=path!("/login") view=auth::LoginView />
                 <Route path=path!("/join/:code") view=auth::JoinView />
+                <Route path=path!("/request") view=auth::RequestView />
+                <Route path=path!("/o/:slug/p/:id/reytinq") view=public::PublicRankingView ssr=SsrMode::Async />
+                <Route path=path!("/notifications") view=profile::NotificationsView />
+                <Route path=path!("/menu") view=MenuView />
                 <Route path=path!("/home") view=learn::HomeView />
                 <Route path=path!("/map") view=learn::MapView />
                 <Route path=path!("/modules/:id") view=learn::ModuleView />
@@ -143,15 +150,15 @@ pub fn App() -> impl IntoView {
                 <Route path=path!("/profile") view=profile::ProfileView />
                 <Route path=path!("/u/:id") view=profile::ProfileView />
                 <Route path=path!("/settings") view=profile::SettingsView />
-                <Route path=path!("/team") view=profile::TeamView />
+                <Route path=path!("/my-team") view=profile::TeamView />
                 <Route path=path!("/teams/:id") view=profile::TeamView />
                 <Route path=path!("/review") view=review::QueueView />
                 <Route path=path!("/review/:id") view=review::ReviewView />
-                <Route path=path!("/admin") view=admin::DashboardView />
-                <Route path=path!("/admin/programs") view=admin::ProgramsView />
-                <Route path=path!("/admin/map") view=admin::MapEditorView />
-                <Route path=path!("/admin/tasks") view=admin::TasksAdminView />
-                <Route path=path!("/admin/people") view=admin::PeopleView />
+                <Route path=path!("/panel") view=admin::DashboardView />
+                <Route path=path!("/panel/programs") view=admin::ProgramsView />
+                <Route path=path!("/panel/map") view=admin::MapEditorView />
+                <Route path=path!("/panel/tasks") view=admin::TasksAdminView />
+                <Route path=path!("/panel/people") view=admin::PeopleView />
                 <Route path=path!("/root") view=admin::RootView />
                 // F2 DemoDay (branch f2-demoday)
                 <Route path=path!("/demoday") view=demoday::ui::SetupView />

@@ -15,6 +15,21 @@ Updated: 2026-11-27. Branch `main`, local only (no remote).
 - Tests: domain unit tests, app unit tests (i18n completeness and copy rules, SVG, auth helpers, parsers), integration tests against throwaway databases (auth over HTTP, org isolation 404s, roles, map unlock/quiz/practical, task to review to ranking flow, invites and archived programmes, seed), puppeteer e2e (`tools/e2e.cjs`).
 - Dockerfile (multi-stage, cargo-leptos build, debian-slim runtime); not built here (no Docker on this host).
 
+## F2-UI (branch f2-ui, worktree ../munsifim-ui)
+Design system applied to every screen, landing copy in i18n, missing editing, notifications, public board, root panel.
+- Styles: `style/tokens.css`, `components.css`, `app.css`, `landing.css` are verbatim copies from munsifim-design (`tools/import-design.py`, class names unchanged). App-only additions in `style/munsif.css`. Old bridge CSS removed.
+- Icons: Lucide, generated into `crates/app/src/icons.rs` by `tools/icons.py`.
+- Shell: sidebar on desktop, bottom tab bar on phones (4 or 5 items per role), bell with unread count, "More" menu page on phones.
+- Screens rebuilt on design markup: home (focus module ring, this week, team), knowledge map (lanes per track, round nodes, gates as flags, list view, side panel), module, tasks, task + hand-in + history, mentor queue, rubric review (pip scale), ranking (score bars, formula), profile (radar with programme median, badges, gates), team (gates, members), settings, dashboard (heatmap with 5 levels, at risk, exports), programmes, people, tasks admin, map editor, root.
+- Landing: all copy (AZ + EN) in `i18n.rs` (`land.*`), markup and classes from the prototype, previews drawn with the app's SVG helpers. "Proqram yarat" opens `/request`: a request form stored in `contact_requests` (migration 0100), honeypot field, visible to root. FAQ about munsif.az reworded neutrally. "Demo" button replaced by "Ekranlara baxın" (anchor to the screens section).
+- Editing: programmes (name, kind, dates, public board), tracks (rename, reorder, delete when empty), modules (edit, delete when nobody started), items (edit, reorder, delete), quiz questions (structured editor: options, right answer radio, reorder, 2..10 options), rubrics (criteria rows editor, frozen once used in a review), tasks (edit; delete only without hand-ins), teams (rename, delete when empty), invites (delete), milestones (create/edit with module and task checkboxes, delete before anyone passed). Every delete asks for confirmation inline.
+- Map editor: drag and drop nodes with snap to column and track lane (pointer events, saved via `move_module`), keyboard fallback (arrow keys on a focused node, plus a position pad), side panel with details, items, prerequisites, skill weights.
+- Exports: ranking and task results as CSV and XLSX (`rust_xlsxwriter`, headers in the user's language).
+- Public leaderboard: programme setting (off by default), `/o/<org-slug>/p/<id>/reytinq`, display names, team names and score parts only; unknown, private or inactive org answers 404.
+- Notifications (migration 0101): new task, review result, practical approved or sent back, gate passed, deadline within 24 h (created lazily, de-duplicated). Bell + `/notifications`, mark one or all as read.
+- Root panel: platform stats, organisations with counts (programmes, participants, teams, mentors, hand-ins, last activity), contact requests with handled flag, new organisation form.
+- Tests: integration test `f2_editing_isolation_notifications_public_board` (cross-org NotFound for every new endpoint, participant and mentor cannot edit, guarded deletes, quiz validation, notifications, public board 404, contact requests root only, XLSX export access). e2e covers all screens and roles at 1440/1024/390 in light and dark, 150 % font overflow at 360/390, map drag and keyboard move, task create/edit/delete, request form, public board.
+
 ## Last verification (2026-11-27)
 - `cargo fmt --check` clean; `cargo clippy --all-targets --release` and `cargo clippy -p frontend --target wasm32-unknown-unknown --features hydrate`: 0 warnings (only the host zig linker note on linked binaries).
 - `cargo test --release`: 60 passed (domain 36, app 16, server unit 1, integration 7 against throwaway PostgreSQL databases).
