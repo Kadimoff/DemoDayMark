@@ -49,6 +49,7 @@ async function settle(page) {
 }
 
 async function shot(page, name, { full = true } = {}) {
+  await page.bringToFront();
   const vp = page.viewport();
   const file = path.join(SHOTS, `${String(++shotNo).padStart(2, "0")}-${name}-${vp.width}.png`);
   await page.screenshot({ path: file, fullPage: full });
@@ -133,7 +134,7 @@ async function noControls(page, name) {
 }
 
 (async () => {
-  const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--no-sandbox", "--autoplay-policy=no-user-gesture-required"] });
+  const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--no-sandbox", "--autoplay-policy=no-user-gesture-required"], protocolTimeout: 120000 });
   const pdf = makePdf();
   try {
     // ---------- coordinator: create the DemoDay ----------
@@ -388,6 +389,8 @@ async function noControls(page, name) {
     if (shown.length < Math.min(3, top.length)) problems.push(`[reveal] only ${shown.length} rows shown at the end`);
 
     // ---------- history, QR sheet, exports ----------
+    for (const p of [scr, tim, spk, pult, rev]) await p.close();
+    await coord.bringToFront();
     await go(coord, "/demoday/history");
     await coord.waitForSelector(".dd-history tbody tr", { timeout: 15000 });
     const changed = await coord.evaluate(() => document.querySelectorAll(".dd-hv.is-changed").length);
