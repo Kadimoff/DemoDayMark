@@ -22,6 +22,23 @@ munsifim import-legacy <ignite.db> [--org-map köhnə=yeni,...] [--uploads DIR]
 | `--json FILE` | Hesabatı JSON kimi yaz |
 
 Mühit: `DATABASE_URL` (hədəf), `DATA_DIR`, `PG_DUMP` və ya `PG_BIN` (pg_dump yolu).
+`pg_dump` işləməsə (məsələn, bu hostda `LD_LIBRARY_PATH` lazımdır, bax `munsifim-ops/pg.sh`)
+import heç nə yazmadan dayanır: "pg_dump failed ...; nothing imported".
+
+Nümunə (lokal, v16 fixture):
+
+```
+source crates/server/tests/fixtures/legacy/v16.db (schema v16, sha256 70b2dc686129)
+backup: .../data-dd/backups/pre-import-20261128-000557.sql
+orgs created: ignite, idda
+coordinators: admin (old root), idda-coord
+- [1] Ignite DemoDay (archived, root -> ignite): teams 8, jurors 4, criteria 6, scores 16, history 16, files 2 (copied 1, missing 1), ranking EQUAL
+- [2] TechConnect Hakaton (active, root -> ignite): teams 4, jurors 3, criteria 6, scores 12, history 14, ranking EQUAL
+- [3] IDDA Hakaton 2026 Hakaton (active, idda -> idda): teams 3, jurors 3, criteria 6, scores 9, history 9, team links 1, ranking EQUAL
+committed
+```
+
+İkinci dəfə: hər proqram "skipped (already imported)".
 
 ## Təhlükəsizlik
 
