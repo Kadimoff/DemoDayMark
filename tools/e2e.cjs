@@ -413,7 +413,10 @@ async function waitIdle(page) {
     await settle(page);
     if (page.url().endsWith("/admin/map") && !(await page.$(".notice-error"))) problems.push(`[guard] participant reached the map editor`);
     await page.goto(BASE + "/home", { waitUntil: "networkidle0" });
+    expect4xx = true;
     const pex = await page.evaluate(async (b) => (await fetch(b + "/export/tasks.xlsx")).status, BASE);
+    await sleep(300);
+    expect4xx = false;
     if (pex === 200) problems.push("[guard] participant downloaded task results");
     await logout(page);
     await page.close();

@@ -567,7 +567,7 @@ pub fn lookup(key: &str) -> Option<(&'static str, &'static str)> {
         "people.title" => ("İştirakçılar və komandalar", "People and teams"),
         "people.invites" => ("Dəvətlər", "Invites"),
         "people.no_team" => ("Komandasız", "No team"),
-        "people.max_uses" => ("Neçə nəfər istifadə edə bilər", "How many people can use it"),
+        "people.max_uses" => ("Limit", "Limit"),
         "people.create_invite" => ("Dəvət linki yarat", "Create invite link"),
         "people.invite_ready" => ("Dəvət hazırdır:", "Invite ready:"),
         "people.teams" => ("Komandalar", "Teams"),
@@ -585,8 +585,8 @@ pub fn lookup(key: &str) -> Option<(&'static str, &'static str)> {
         "root.sub" => ("Təşkilatlar və koordinatorlar", "Organisations and coordinators"),
         "root.orgs" => ("Təşkilatlar", "Organisations"),
         "root.inactive" => ("deaktiv", "inactive"),
-        "root.programs" => ("proqram", "programmes"),
-        "root.users" => ("istifadəçi", "users"),
+        "root.programs" => ("Proqramlar", "Programmes"),
+        "root.users" => ("İstifadəçilər", "Users"),
         "root.activate" => ("Aktiv et", "Activate"),
         "root.deactivate" => ("Deaktiv et", "Deactivate"),
         "root.new_org" => ("Yeni təşkilat və koordinator", "New organisation and coordinator"),
@@ -638,6 +638,22 @@ pub fn lookup(key: &str) -> Option<(&'static str, &'static str)> {
         "err.file_type" => ("Bu fayl növü qəbul olunmur.", "This file type is not accepted."),
         "err.file_size" => ("Fayl çox böyükdür.", "The file is too large."),
         // F2-UI
+        "month.1" => ("yanvar", "January"),
+        "month.2" => ("fevral", "February"),
+        "month.3" => ("mart", "March"),
+        "month.4" => ("aprel", "April"),
+        "month.5" => ("may", "May"),
+        "month.6" => ("iyun", "June"),
+        "month.7" => ("iyul", "July"),
+        "month.8" => ("avqust", "August"),
+        "month.9" => ("sentyabr", "September"),
+        "month.10" => ("oktyabr", "October"),
+        "month.11" => ("noyabr", "November"),
+        "month.12" => ("dekabr", "December"),
+        "tab.dashboard" => ("Panel", "Dashboard"),
+        "tab.people" => ("İnsanlar", "People"),
+        "tab.queue" => ("Növbə", "Queue"),
+        "tab.map" => ("Xəritə", "Map"),
         "xlsx.xp_share" => ("XP payı", "XP share"),
         "xlsx.reviewed_tasks" => ("Yoxlanmış tapşırıq", "Reviewed tasks"),
         "xlsx.on_time_of" => ("Vaxtında / cəmi", "On time / total"),
@@ -960,7 +976,7 @@ mod tests {
             "common", "nav", "nf", "land", "login", "join", "role", "st", "home", "act", "map",
             "module", "item", "check", "tasks", "task", "assign", "sk", "rank", "profile", "badge",
             "settings", "team", "gate", "review", "dash", "risk", "prog", "kind", "editor",
-            "tadmin", "people", "root", "err", "foot", "notif", "req", "pub", "quiz", "heat",
+            "tadmin", "people", "root", "err", "foot", "notif", "req", "pub", "quiz", "heat", "tab", "xlsx",
         ];
         let mut missing = Vec::new();
         for src in SOURCES {
@@ -1020,6 +1036,12 @@ mod tests {
             "other",
         ] {
             assert!(lookup(&format!("kind.{k}")).is_some(), "kind.{k}");
+        }
+        for m in 1..=12 {
+            assert!(lookup(&format!("month.{m}")).is_some(), "month.{m}");
+        }
+        for h in 0..=4 {
+            assert!(lookup(&format!("heat.{h}")).is_some(), "heat.{h}");
         }
         for g in ["blocked", "ready", "approved"] {
             assert!(lookup(&format!("gate.{g}")).is_some());
