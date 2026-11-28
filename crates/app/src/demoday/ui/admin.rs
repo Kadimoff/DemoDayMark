@@ -453,7 +453,7 @@ fn CriteriaTab(a: Adm) -> impl IntoView {
                 </tbody>
             </table>
             {move || match edit.get() {
-                None => view! { <button type="button" class="btn btn-small" disabled=move || a.ro() on:click=move |_| start(None)>{tr(l, "dd.crit.add")}</button> }.into_any(),
+                None => view! { <button type="button" class="btn btn--secondary btn--sm" disabled=move || a.ro() on:click=move |_| start(None)>{tr(l, "dd.crit.add")}</button> }.into_any(),
                 Some(id) => view! {
                     <form class="dd-inline-form" on:submit=move |e: leptos::ev::SubmitEvent| {
                         e.prevent_default();
@@ -463,7 +463,7 @@ fn CriteriaTab(a: Adm) -> impl IntoView {
                         <input class="dd-input" aria-label=tr(l, "dd.crit.name") placeholder=tr(l, "dd.crit.name") required prop:value=move || name.get() on:input=move |e| name.set(event_target_value(&e)) />
                         <input class="dd-input dd-input--num" type="number" min="1" max="100" aria-label=tr(l, "dd.crit.max") prop:value=move || max.get() on:input=move |e| max.set(event_target_value(&e)) />
                         <input class="dd-input" aria-label=tr(l, "dd.crit.desc") placeholder=tr(l, "dd.crit.desc") prop:value=move || desc.get() on:input=move |e| desc.set(event_target_value(&e)) />
-                        <button class="btn btn-small" type="submit">{tr(l, "dd.save")}</button>
+                        <button class="btn btn--secondary btn--sm" type="submit">{tr(l, "dd.save")}</button>
                         <button class="dd-link" type="button" on:click=move |_| edit.set(None)>{tr(l, "dd.cancel")}</button>
                     </form>
                 }.into_any(),
@@ -519,7 +519,7 @@ fn TeamsTab(a: Adm) -> impl IntoView {
             <div class="dd-row dd-row--between">
                 <h2>{tr(l, "dd.tab.teams")}</h2>
                 <div class="dd-row">
-                    <button type="button" class="btn btn-small" disabled=move || a.ro() on:click=move |_| start(None)>{tr(l, "dd.team.add")}</button>
+                    <button type="button" class="btn btn--secondary btn--sm" disabled=move || a.ro() on:click=move |_| start(None)>{tr(l, "dd.team.add")}</button>
                     <button type="button" class="dd-link" disabled=move || a.ro() on:click=move |_| show_bulk.update(|v| *v = !*v)>{tr(l, "dd.team.bulk")}</button>
                     <button type="button" class="dd-link" disabled=move || a.ro() on:click=move |_| a.post("/dd/api/admin/teams/import", json!({}))>{tr(l, "dd.team.from_program")}</button>
                 </div>
@@ -546,7 +546,7 @@ fn TeamsTab(a: Adm) -> impl IntoView {
                 }>
                     <label class="dd-label" for="dd-bulk">{tr(l, "dd.team.bulk_help")}</label>
                     <textarea id="dd-bulk" class="dd-input" rows="5" prop:value=move || bulk.get() on:input=move |e| bulk.set(event_target_value(&e))></textarea>
-                    <button class="btn btn-small" type="submit">{tr(l, "dd.team.bulk_add")}</button>
+                    <button class="btn btn--secondary btn--sm" type="submit">{tr(l, "dd.team.bulk_add")}</button>
                 </form>
             })}
             {move || edit.get().map(|id| view! {
@@ -559,7 +559,7 @@ fn TeamsTab(a: Adm) -> impl IntoView {
                     <input class="dd-input" aria-label=tr(l, "dd.team.project") placeholder=tr(l, "dd.team.project") prop:value=move || project.get() on:input=move |e| project.set(event_target_value(&e)) />
                     <input class="dd-input dd-input--num" aria-label=tr(l, "dd.entry") placeholder=tr(l, "dd.entry") prop:value=move || entry.get() on:input=move |e| entry.set(event_target_value(&e)) />
                     <label class="dd-check"><input type="checkbox" prop:checked=move || active.get() on:change=move |e| active.set(event_target_checked(&e)) />{tr(l, "dd.team.active")}</label>
-                    <button class="btn btn-small" type="submit">{tr(l, "dd.save")}</button>
+                    <button class="btn btn--secondary btn--sm" type="submit">{tr(l, "dd.save")}</button>
                     <button class="dd-link" type="button" on:click=move |_| edit.set(None)>{tr(l, "dd.cancel")}</button>
                 </form>
             })}
@@ -684,7 +684,7 @@ fn JurorsTab(a: Adm) -> impl IntoView {
                     <option value="24" selected=true>{tr(l, "dd.jur.ttl24")}</option>
                     <option value="72">{tr(l, "dd.jur.ttl72")}</option>
                 </select>
-                <button class="btn btn-small" type="submit" disabled=move || a.ro()>{tr(l, "dd.jur.add")}</button>
+                <button class="btn btn--secondary btn--sm" type="submit" disabled=move || a.ro()>{tr(l, "dd.jur.add")}</button>
                 <button class="dd-link" type="button" disabled=move || a.ro() on:click=move |_| {
                     leptos::task::spawn_local(async move {
                         match client::post::<Vec<Invite>>("/dd/api/admin/jurors/bulk", json!({"ttl_h": ttl_h()})).await {
@@ -763,7 +763,7 @@ fn JurorsTab(a: Adm) -> impl IntoView {
                     }.into_any()
                 }
                 None => view! {
-                    <button type="button" class="btn btn-small" disabled=move || a.ro() on:click=move |_| {
+                    <button type="button" class="btn btn--secondary btn--sm" disabled=move || a.ro() on:click=move |_| {
                         leptos::task::spawn_local(async move {
                             match client::post::<serde_json::Value>("/dd/api/admin/juror-pick", json!({"on": true})).await {
                                 Ok(v) => { pick_svg.set(v["qr_svg"].as_str().map(String::from)); a.reload(); }
@@ -805,9 +805,9 @@ fn ScreensTab(a: Adm) -> impl IntoView {
             </ul>
             <h3>{tr(l, "dd.exports")}</h3>
             <div class="dd-row">
-                <a class="btn btn-small" href="/dd/api/admin/results.xlsx" rel="external">{tr(l, "dd.export.xlsx")}</a>
-                <a class="btn btn-small" href="/dd/admin/results.html" target="_blank" rel="external">{tr(l, "dd.export.pdf")}</a>
-                <a class="btn btn-small" href="/dd/api/admin/history.xlsx" rel="external">{tr(l, "dd.export.history")}</a>
+                <a class="btn btn--secondary btn--sm" href="/dd/api/admin/results.xlsx" rel="external">{tr(l, "dd.export.xlsx")}</a>
+                <a class="btn btn--secondary btn--sm" href="/dd/admin/results.html" target="_blank" rel="external">{tr(l, "dd.export.pdf")}</a>
+                <a class="btn btn--secondary btn--sm" href="/dd/api/admin/history.xlsx" rel="external">{tr(l, "dd.export.history")}</a>
             </div>
         </section>
     }
@@ -930,6 +930,7 @@ pub fn LiveView() -> impl IntoView {
                         <StageCard a />
                         <Progress a />
                         <ResultsCard a />
+                        <FinalOrderCard a />
                         <RevealCard a />
                     </div>
                     <aside class="dd-live__side">
@@ -1103,6 +1104,105 @@ fn ResultsCard(a: Adm) -> impl IntoView {
     }
 }
 
+/// "Yekun sıra": the jurors' final decision can reorder the reveal.
+#[component]
+fn FinalOrderCard(a: Adm) -> impl IntoView {
+    let l = lang();
+    // (current order with names, manual?)
+    let cur = Memo::new(move |_| {
+        a.st.with(|s| {
+            s.as_ref().map(|s| {
+                let ranked: Vec<(i64, String)> = s
+                    .results
+                    .ranking
+                    .iter()
+                    .filter(|t| t.rank.is_some())
+                    .map(|t| (t.team_id, t.name.clone()))
+                    .collect();
+                match &s.final_order {
+                    Some(o) if !o.is_empty() => {
+                        let mut v: Vec<(i64, String)> = o
+                            .iter()
+                            .filter_map(|id| ranked.iter().find(|(t, _)| t == id).cloned())
+                            .collect();
+                        v.extend(ranked.iter().filter(|(t, _)| !o.contains(t)).cloned());
+                        (v, true)
+                    }
+                    _ => (ranked, false),
+                }
+            })
+        })
+    });
+    let edit: RwSignal<Option<Vec<(i64, String)>>> = RwSignal::new(None);
+    let swap = move |i: usize, j: usize| {
+        edit.update(|e| {
+            if let Some(v) = e {
+                if i < v.len() && j < v.len() {
+                    v.swap(i, j);
+                }
+            }
+        })
+    };
+    move || {
+        let Some((order, manual)) = cur.get() else {
+            return ().into_any();
+        };
+        if order.len() < 2 {
+            return ().into_any();
+        }
+        let order2 = order.clone();
+        view! {
+            <section class="card" aria-label=tr(l, "dd.final.title")>
+                <div class="dd-row dd-row--between">
+                    <h2>{tr(l, "dd.final.title")}</h2>
+                    <span class="muted dd-small">{if manual { tr(l, "dd.final.manual") } else { tr(l, "dd.final.by_score") }}</span>
+                </div>
+                <p class="muted dd-small">{tr(l, "dd.final.help")}</p>
+                {move || match edit.get() {
+                    None => view! {
+                        <ol class="dd-final">
+                            {order.iter().enumerate().map(|(i, (_, n))| view! { <li><span class="dd-final__no">{i + 1}</span><span class="dd-final__name">{n.clone()}</span></li> }).collect_view()}
+                        </ol>
+                        <div class="dd-row">
+                            <button type="button" class="dd-btn" disabled=move || a.ro() on:click={
+                                let o = order2.clone();
+                                move |_| edit.set(Some(o.clone()))
+                            }>{tr(l, "dd.final.change")}</button>
+                            {manual.then(|| view! {
+                                <button type="button" class="dd-link" disabled=move || a.ro()
+                                    on:click=move |_| a.post("/dd/api/admin/final-order", json!({"order": null}))>{tr(l, "dd.final.reset")}</button>
+                            })}
+                        </div>
+                    }.into_any(),
+                    Some(v) => {
+                        let n = v.len();
+                        view! {
+                            <ol class="dd-final dd-final--edit">
+                                {v.iter().enumerate().map(|(i, (_, name))| view! {
+                                    <li>
+                                        <span class="dd-final__no">{i + 1}</span>
+                                        <span class="dd-final__name">{name.clone()}</span>
+                                        <button type="button" class="dd-icon-btn" aria-label=format!("{}: {name}", tr(l, "dd.up")) disabled={i == 0} on:click=move |_| swap(i, i.wrapping_sub(1))>"↑"</button>
+                                        <button type="button" class="dd-icon-btn" aria-label=format!("{}: {name}", tr(l, "dd.down")) disabled={i + 1 >= n} on:click=move |_| swap(i, i + 1)>"↓"</button>
+                                    </li>
+                                }).collect_view()}
+                            </ol>
+                            <div class="dd-row">
+                                <button type="button" class="dd-btn dd-btn--primary" on:click=move |_| {
+                                    let ids: Vec<i64> = edit.get_untracked().unwrap_or_default().iter().map(|(id, _)| *id).collect();
+                                    a.post("/dd/api/admin/final-order", json!({"order": ids}));
+                                    edit.set(None);
+                                }>{tr(l, "dd.final.save")}</button>
+                                <button type="button" class="dd-link" on:click=move |_| edit.set(None)>{tr(l, "dd.cancel")}</button>
+                            </div>
+                        }.into_any()
+                    }
+                }}
+            </section>
+        }.into_any()
+    }
+}
+
 #[component]
 fn RevealCard(a: Adm) -> impl IntoView {
     let l = lang();
@@ -1121,7 +1221,7 @@ fn RevealCard(a: Adm) -> impl IntoView {
                 {if !r.enabled {
                     view! {
                         <p class="muted">{tr(l, "dd.live.reveal_help")}</p>
-                        <button type="button" class="btn btn-small" disabled=move || a.ro() on:click=move |_| if confirm(tr(l, "dd.live.reveal_confirm")) { op("enable") }>{tr(l, "dd.live.reveal_on")}</button>
+                        <button type="button" class="btn btn--secondary btn--sm" disabled=move || a.ro() on:click=move |_| if confirm(tr(l, "dd.live.reveal_confirm")) { op("enable") }>{tr(l, "dd.live.reveal_on")}</button>
                     }.into_any()
                 } else {
                     view! {
@@ -1226,7 +1326,7 @@ pub fn QrView() -> impl IntoView {
                     <option value="teams">{tr(l, "dd.tab.teams")}</option>
                     <option value="jurors">{tr(l, "dd.tab.jurors")}</option>
                 </select>
-                <button type="button" class="btn btn-small" on:click=move |_| client::print_page()>{tr(l, "dd.print")}</button>
+                <button type="button" class="btn btn--secondary btn--sm" on:click=move |_| client::print_page()>{tr(l, "dd.print")}</button>
                 <p class="muted dd-small">{tr(l, "dd.qr.help")}</p>
             </div>
             <ErrLine err />
@@ -1303,7 +1403,7 @@ pub fn HistoryView() -> impl IntoView {
                             <option value="">{tr(l, "dd.h.all_teams")}</option>
                             {move || a.st.with(|s| s.as_ref().map(|s| s.teams.iter().map(|t| view! { <option value=t.id.to_string()>{t.name.clone()}</option> }).collect_view()))}
                         </select>
-                        <a class="btn btn-small" href="/dd/api/admin/history.xlsx" rel="external">{tr(l, "dd.export.history")}</a>
+                        <a class="btn btn--secondary btn--sm" href="/dd/api/admin/history.xlsx" rel="external">{tr(l, "dd.export.history")}</a>
                     </div>
                     <table class="dd-table dd-history">
                         <thead><tr><th>{tr(l, "dd.h.when")}</th><th>{tr(l, "dd.h.what")}</th><th>{tr(l, "dd.jur.name")}</th><th>{tr(l, "dd.team.name")}</th><th>{tr(l, "dd.h.values")}</th><th class="num">{tr(l, "dd.h.total")}</th></tr></thead>

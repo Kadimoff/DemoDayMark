@@ -291,3 +291,14 @@ textarea.dd-input { padding: var(--s-2) var(--s-3); min-height: 0; }
   .dd-sheet { break-after: page; }
   .dd-sheet:last-child { break-after: auto; }
 }
+
+/* final order (Yekun sıra) */
+.dd-final { display: grid; margin: var(--s-3) 0 var(--s-4); padding: 0; list-style: none; }
+.dd-final li { display: flex; align-items: center; gap: var(--s-3); min-height: 40px; border-bottom: 1px solid var(--line); }
+.dd-final li:last-child { border-bottom: 0; }
+.dd-final__no { width: 1.75em; text-align: right; font-family: var(--font-mono); color: var(--text-3); }
+.dd-final__name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+
+/* card headings in the DemoDay panels match the app cards */
+.card > .dd-row--between > h2 { font-size: var(--fs-16); font-weight: var(--fw-medium); }
+.muted { color: var(--text-2); }

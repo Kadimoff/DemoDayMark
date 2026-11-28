@@ -191,6 +191,7 @@ pub async fn state(
                 at,
             })
             .collect(),
+        final_order: ev.final_order_ids(),
     };
     Ok(ok(s))
 }

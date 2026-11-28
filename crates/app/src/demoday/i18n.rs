@@ -211,6 +211,16 @@ pub fn lookup(key: &str) -> Option<(&'static str, &'static str)> {
         "dd.live.results" => ("Nəticələr", "Results"),
         "dd.live.scores_in" => ("Qiymətlər:", "Scores:"),
         "dd.live.reveal" => ("Nəticə açıqlaması", "Results reveal"),
+        "dd.final.title" => ("Yekun sıra", "Final order"),
+        "dd.final.help" => (
+            "Münsiflər yekun qərarda sıranı dəyişibsə, burada düzəldin. Nəticə açıqlaması bu sıra ilə gedir.",
+            "If the judges changed the order in their final decision, set it here. The reveal follows this order."
+        ),
+        "dd.final.by_score" => ("Bal sırası", "By score"),
+        "dd.final.manual" => ("Əl ilə dəyişilib", "Set by hand"),
+        "dd.final.change" => ("Sıranı dəyiş", "Change order"),
+        "dd.final.save" => ("Sıranı yadda saxla", "Save order"),
+        "dd.final.reset" => ("Bal sırasına qaytar", "Back to score order"),
         "dd.live.reveal_help" => (
             "Başlayanda qiymətləndirmə bağlanır və nəticə donur. Yerlər nəticə ekranında bir-bir açılır.",
             "Starting closes scoring and freezes the results. Places open one by one on the results screen.",
@@ -452,10 +462,10 @@ mod tests {
                     && part
                         .chars()
                         .all(|c| c.is_ascii_lowercase() || c == '.' || c == '_')
+                    && lookup(part).is_none()
+                    && !["dd.sound", "dd.outbox.v1"].contains(&part)
                 {
-                    if lookup(part).is_none() && !["dd.sound", "dd.outbox.v1"].contains(&part) {
-                        missing.push(part.to_string());
-                    }
+                    missing.push(part.to_string());
                 }
             }
         }

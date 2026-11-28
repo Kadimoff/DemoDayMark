@@ -10,7 +10,7 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const WebSocket = require(process.env.WS_MODULE || "/home/hermes/projects/DemoDayMark/node_modules/ws");
-const BASE = process.env.BASE || "http://127.0.0.1:3220";
+const BASE = process.env.BASE || "http://127.0.0.1:3200";
 const JUDGES = Number(process.env.JUDGES || 60);
 const SCREENS = Number(process.env.SCREENS || 5);
 const ROUNDS = Number(process.env.ROUNDS || 30);

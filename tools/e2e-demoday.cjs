@@ -12,7 +12,7 @@ const path = require("path");
 const fs = require("fs");
 const puppeteer = require(process.env.PUPPETEER_CORE || "/home/hermes/.hermes/tools/shotkit/node_modules/puppeteer-core");
 const CHROME = process.env.CHROME || "/home/hermes/.hermes/tools/chromium-1208/chrome-linux64/chrome";
-const BASE = process.env.BASE || "http://127.0.0.1:3220";
+const BASE = process.env.BASE || "http://127.0.0.1:3200";
 const SHOTS = process.env.SHOTS || path.resolve(__dirname, "../../munsifim-ops/shots-dd");
 const DEMO = process.env.DEMO_PASSWORD;
 if (!DEMO) {
@@ -408,6 +408,51 @@ async function noControls(page, name) {
     }
     await go(coord, "/dd/admin/results.html");
     await shot(coord, "results-print");
+
+    // Yekun sıra (final order): swap the first two in the UI, save, check the state, back to score order
+    await go(coord, "/demoday/live");
+    await coord.waitForSelector(".dd-matrix", { timeout: 15000 });
+    const before = (await must(coord, "GET", "/dd/api/admin/state")).results.ranking.filter((t) => t.rank != null).map((t) => t.team_id);
+    const clickBtn = async (text) => {
+      const ok = await coord.evaluate((t) => {
+        const b = [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === t && !x.disabled);
+        if (b) { b.scrollIntoView({ block: "center" }); b.click(); }
+        return !!b;
+      }, text);
+      if (!ok) problems.push(`[final-order] button "${text}" not found`);
+      await sleep(400);
+    };
+    await clickBtn("Sıranı dəyiş");
+    await coord.evaluate(() => { const b = document.querySelectorAll(".dd-final--edit li")[1]?.querySelector("button"); b && b.click(); });
+    await sleep(200);
+    await shot(coord, "final-order-edit");
+    await clickBtn("Sıranı yadda saxla");
+    await sleep(800);
+    const fo = (await must(coord, "GET", "/dd/api/admin/state")).final_order || [];
+    if (fo[0] !== before[1] || fo[1] !== before[0]) problems.push(`[final-order] saved order ${JSON.stringify(fo)} from ${JSON.stringify(before)}`);
+    else notes.push(`final order: manual swap of places 1 and 2 saved, reveal follows it`);
+    await clickBtn("Bal sırasına qaytar");
+    await sleep(800);
+    if ((await must(coord, "GET", "/dd/api/admin/state")).final_order) problems.push("[final-order] reset did not clear the order");
+
+    // coordinator DemoDay pages in the app shell: tablet, phone, dark
+    for (const [w, h] of [[1024, 900], [390, 844]]) {
+      await coord.setViewport({ width: w, height: h });
+      for (const [url, name, sel] of [["/demoday", "setup", ".dd-tabs"], ["/demoday/live", "live", ".dd-matrix"], ["/demoday/history", "history", ".dd-history"], ["/demoday/qr", "qr", ".dd-qrcard"]]) {
+        await go(coord, url);
+        await coord.waitForSelector(sel, { timeout: 15000 }).catch(() => problems.push(`[${name}] ${sel} missing @${w}`));
+        await sleep(300);
+        await shot(coord, `shell-${name}`);
+      }
+    }
+    await coord.setViewport({ width: 1440, height: 900 });
+    await coord.evaluate(() => (document.documentElement.dataset.theme = "dark"));
+    await go(coord, "/demoday/live");
+    await coord.evaluate(() => (document.documentElement.dataset.theme = "dark"));
+    await coord.waitForSelector(".dd-matrix", { timeout: 15000 });
+    await sleep(300);
+    await shot(coord, "live-panel-dark");
+    await coord.evaluate(() => delete document.documentElement.dataset.theme);
 
     // cross-org / role checks from the browser side
     expect4xx = true;

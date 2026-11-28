@@ -346,6 +346,9 @@ pub struct AdminState {
     pub juror_pick_link: Option<String>,
     pub pptx: bool,
     pub notices: Vec<Notice>,
+    /// Coordinator's manual final order (team ids), None = score order.
+    #[serde(default)]
+    pub final_order: Option<Vec<i64>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
