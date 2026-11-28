@@ -93,6 +93,18 @@ pub fn verify_password(pw: &str, hash: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// An argon2 PHC string (`$argon2id$v=19$m=..,t=..,p=..$salt$hash`) with
+/// parameters the `argon2` crate accepts, so `verify_password` can check it.
+/// Hashes of the old Node app (@node-rs/argon2) pass.
+pub fn hash_is_usable(hash: &str) -> bool {
+    let Ok(h) = PasswordHash::new(hash) else {
+        return false;
+    };
+    matches!(h.algorithm.as_str(), "argon2id" | "argon2i" | "argon2d")
+        && h.hash.is_some()
+        && argon2::Params::try_from(&h).is_ok()
+}
+
 pub fn validate_new_password(pw: &str) -> AppResult<()> {
     if pw.chars().count() < 8 {
         return Err(AppError::Bad("err.password_short"));
@@ -271,7 +283,7 @@ pub async fn check_login(pool: &PgPool, username: &str, password: &str) -> AppRe
 pub fn home_for_role(role: &str) -> &'static str {
     match role {
         "root" => "/root",
-        "coordinator" => "/admin",
+        "coordinator" => "/panel",
         "mentor" => "/review",
         _ => "/home",
     }

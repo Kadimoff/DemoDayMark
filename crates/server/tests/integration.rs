@@ -298,7 +298,7 @@ async fn auth_http_login_guard_logout_csrf() {
     let (st, _, html) = http(&app, get("/home", Some(&cookie))).await;
     assert_eq!(st, StatusCode::OK);
     assert!(html.contains("Bu həftə"));
-    let (st, h, _) = http(&app, get("/admin", Some(&cookie))).await;
+    let (st, h, _) = http(&app, get("/panel", Some(&cookie))).await;
     assert_eq!(
         st,
         StatusCode::SEE_OTHER,
@@ -335,7 +335,7 @@ async fn auth_http_login_guard_logout_csrf() {
         ),
     )
     .await;
-    assert!(body.contains("/admin"));
+    assert!(body.contains("/panel"));
     let (_, _, body) = http(
         &app,
         form("/api/login", &format!("username=root&password={PW}"), None),
@@ -1606,5 +1606,85 @@ async fn f2_editing_isolation_notifications_public_board() {
     let pcookie = session_cookie(&h);
     let (st, _, _) = http(&app, get("/export/tasks.xlsx", Some(&pcookie))).await;
     assert_ne!(st, StatusCode::OK);
+    db.drop().await;
+}
+
+#[tokio::test]
+async fn release_legacy_redirects_health_root_bootstrap() {
+    let db = TestDb::new().await;
+    let app = server::build_app(state(&db.pool));
+    // old Node app addresses
+    for (from, to) in [
+        ("/admin", "/demoday/live"),
+        ("/admin/pult", "/demoday/pult"),
+        ("/admin/qr", "/demoday/qr"),
+        ("/admin/setup", "/demoday"),
+        ("/admin/programs", "/panel/programs"),
+        ("/admin/orgs", "/root"),
+        ("/stage/control", "/demoday/pult"),
+        ("/team", "/komanda"),
+        ("/o/acme/team", "/komanda"),
+    ] {
+        let (st, h, _) = http(&app, get(from, None)).await;
+        assert!(st.is_redirection(), "{from}: {st}");
+        assert_eq!(h.get(header::LOCATION).unwrap(), to, "{from}");
+    }
+    // pages that stay
+    let (st, _, _) = http(&app, get("/login", None)).await;
+    assert_eq!(st, StatusCode::OK);
+    // new coordinator area is guarded
+    let (st, h, _) = http(&app, get("/panel", None)).await;
+    assert_eq!(st, StatusCode::SEE_OTHER);
+    assert_eq!(h.get(header::LOCATION).unwrap(), "/login");
+    // health JSON
+    for path in ["/api/health", "/healthz"] {
+        let (st, h, body) = http(&app, get(path, None)).await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(h.get(header::CONTENT_TYPE).unwrap(), "application/json");
+        let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(v["ok"], true);
+        assert_eq!(v["db"], "ok");
+        assert!(v["version"].as_str().is_some_and(|s| !s.is_empty()));
+        assert!(v["migrations"].as_i64().unwrap() >= 4);
+    }
+    // root bootstrap from a hash: created once, never overwrites
+    let h1 = auth::hash_password("first-root-pass").unwrap();
+    let h2 = auth::hash_password("second-root-pass").unwrap();
+    assert!(auth::hash_is_usable(&h1));
+    assert!(!auth::hash_is_usable("plain"));
+    assert!(!auth::hash_is_usable("$2b$10$abcdefghijklmnopqrstuv"));
+    assert!(svc::account::ensure_root_hash(&db.pool, "boot", "nope")
+        .await
+        .is_err());
+    assert!(svc::account::ensure_root_hash(&db.pool, "boot", &h1)
+        .await
+        .unwrap());
+    assert!(!svc::account::ensure_root_hash(&db.pool, "boot", &h2)
+        .await
+        .unwrap());
+    let (stored,): (String,) =
+        sqlx::query_as("select password_hash from users where username = 'boot'")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+    assert_eq!(stored, h1);
+    assert!(auth::verify_password("first-root-pass", &stored));
+    // an existing non-root user with that name is left alone
+    let w = world(&db.pool, "acme").await;
+    let _ = w;
+    let (name,): (String,) =
+        sqlx::query_as("select username from users where role = 'participant' limit 1")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+    assert!(!svc::account::ensure_root_hash(&db.pool, &name, &h2)
+        .await
+        .unwrap());
+    let (root,): (bool,) = sqlx::query_as("select is_root from users where username = $1")
+        .bind(&name)
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert!(!root);
     db.drop().await;
 }

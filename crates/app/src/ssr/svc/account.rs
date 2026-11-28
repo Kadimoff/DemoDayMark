@@ -451,21 +451,40 @@ pub async fn root_set_org_active(
 
 /// Create or update the root account (idempotent; used at startup from env).
 pub async fn ensure_root(pool: &PgPool, username: &str, password: &str) -> AppResult<()> {
+    let hash = hash_password(password)?;
+    ensure_root_hash(pool, username, &hash).await.map(|_| ())
+}
+
+/// Root bootstrap from an argon2 PHC hash (`ROOT_PASSWORD_HASH`). Idempotent:
+/// an existing user with that name (root or not) is never changed.
+/// Returns `true` when the account was created.
+pub async fn ensure_root_hash(pool: &PgPool, username: &str, hash: &str) -> AppResult<bool> {
     let username = valid_username(username)?;
-    let exists: Option<(i64,)> =
-        sqlx::query_as("select id from users where username = $1 and is_root")
-            .bind(&username)
-            .fetch_optional(pool)
-            .await?;
-    if exists.is_none() {
-        sqlx::query(
-            "insert into users (org_id, username, full_name, password_hash, role, is_root)
-             values (null, $1, 'Platforma', $2, 'root', true)",
-        )
-        .bind(&username)
-        .bind(hash_password(password)?)
-        .execute(pool)
-        .await?;
+    if !hash_is_usable(hash) {
+        return Err(AppError::Internal(
+            "root password hash is not an argon2 PHC string".into(),
+        ));
     }
-    Ok(())
+    let exists: Option<(i64,)> = sqlx::query_as("select id from users where username = $1")
+        .bind(&username)
+        .fetch_optional(pool)
+        .await?;
+    if exists.is_some() {
+        return Ok(false);
+    }
+    sqlx::query(
+        "insert into users (org_id, username, full_name, password_hash, role, is_root)
+         values (null, $1, 'Platforma', $2, 'root', true)
+         on conflict do nothing",
+    )
+    .bind(&username)
+    .bind(hash)
+    .execute(pool)
+    .await?;
+    Ok(true)
+}
+
+/// An argon2 PHC string that `verify_password` can check (argon2id/argon2i/argon2d).
+pub fn hash_is_usable(hash: &str) -> bool {
+    crate::ssr::auth::hash_is_usable(hash)
 }

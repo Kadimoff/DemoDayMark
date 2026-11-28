@@ -1403,6 +1403,132 @@ pub fn summary(r: &Report) -> String {
     s
 }
 
+/// Aggregate report without names or scores (safe for logs): totals and the
+/// ranking check per programme by position.
+pub fn summary_counts(r: &Report) -> String {
+    let done: Vec<&EventReport> = r.events.iter().filter(|e| e.skipped.is_none()).collect();
+    let skipped = r.events.len() - done.len();
+    let sum = |f: fn(&EventReport) -> usize| done.iter().map(|e| f(e)).sum::<usize>();
+    let mut s = format!(
+        "legacy import: schema v{}, sha256 {}{}\n",
+        r.source_schema,
+        &r.sha256[..12.min(r.sha256.len())],
+        if r.dry_run {
+            ", DRY RUN (nothing written)"
+        } else {
+            ""
+        }
+    );
+    s.push_str(&format!(
+        "orgs created {}, coordinators {}, programmes {} (imported {}, skipped {}), teams {}, jurors {}, criteria {}, scores {}, history {}, ops {}, files {} (copied {}, missing {}), team links {}\n",
+        r.orgs_created.len(),
+        r.coordinators.len(),
+        r.events.len(),
+        done.len(),
+        skipped,
+        sum(|e| e.teams),
+        sum(|e| e.jurors),
+        sum(|e| e.criteria),
+        sum(|e| e.scores),
+        sum(|e| e.history),
+        sum(|e| e.ops),
+        sum(|e| e.files),
+        sum(|e| e.files_copied),
+        sum(|e| e.files_missing),
+        sum(|e| e.team_links),
+    ));
+    for (i, ev) in r.events.iter().enumerate() {
+        s.push_str(&format!(
+            "  programme #{} ({}): {}\n",
+            i + 1,
+            ev.status,
+            match &ev.skipped {
+                Some(_) => "skipped (already imported)".to_string(),
+                None => format!(
+                    "teams {}, scores {}, history {}, ranking {}",
+                    ev.teams,
+                    ev.scores,
+                    ev.history,
+                    if ev.ranking_equal {
+                        "EQUAL"
+                    } else {
+                        "MISMATCH"
+                    }
+                ),
+            }
+        ));
+    }
+    s.push_str(&format!(
+        "warnings {}, {}\n",
+        r.warnings.len(),
+        if r.committed {
+            "committed"
+        } else {
+            "not committed"
+        }
+    ));
+    s
+}
+
+/// Startup import (`LEGACY_IMPORT_PATH`): idempotent through the ledger, logs
+/// only counts. Returns a JSON status for `/api/health`.
+pub async fn run_at_start(pool: &PgPool, data_dir: &Path) -> Option<serde_json::Value> {
+    let path = std::env::var("LEGACY_IMPORT_PATH")
+        .ok()
+        .filter(|s| !s.trim().is_empty())?;
+    let path = PathBuf::from(path.trim());
+    if !path.exists() {
+        tracing::warn!(
+            "LEGACY_IMPORT_PATH {} does not exist, import skipped",
+            path.display()
+        );
+        return Some(serde_json::json!({ "status": "file_missing" }));
+    }
+    let mut opt = Options {
+        data_dir: data_dir.to_path_buf(),
+        backup: true,
+        uploads: std::env::var("LEGACY_IMPORT_UPLOADS")
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .map(PathBuf::from),
+        ..Default::default()
+    };
+    for pair in std::env::var("LEGACY_IMPORT_ORG_MAP")
+        .unwrap_or_default()
+        .split(',')
+    {
+        if let Some((a, b)) = pair.split_once('=') {
+            opt.org_map
+                .insert(a.trim().to_string(), b.trim().to_string());
+        }
+    }
+    match import(pool, &path, &opt).await {
+        Ok(rep) => {
+            for line in summary_counts(&rep).lines() {
+                tracing::info!("{line}");
+            }
+            let imported = rep.events.iter().filter(|e| e.skipped.is_none()).count();
+            let mismatch = rep
+                .events
+                .iter()
+                .filter(|e| e.skipped.is_none() && !e.ranking_equal)
+                .count();
+            Some(serde_json::json!({
+                "status": if mismatch > 0 { "mismatch" } else if imported == 0 { "already_imported" } else { "imported" },
+                "programmes": rep.events.len(),
+                "imported": imported,
+                "ranking_equal": mismatch == 0,
+                "files_missing": rep.events.iter().map(|e| e.files_missing).sum::<usize>(),
+                "committed": rep.committed,
+            }))
+        }
+        Err(err) => {
+            tracing::error!("legacy import failed, nothing written: {err}");
+            Some(serde_json::json!({ "status": "failed" }))
+        }
+    }
+}
+
 /// CLI: `munsifim import-legacy <sqlite.db> [--org-map a=b,c=d] [--uploads DIR] [--dry-run] [--no-backup] [--force] [--json FILE]`
 pub async fn cli(pool: &PgPool, args: &[String]) -> Res<()> {
     let mut opt = Options {
@@ -1412,12 +1538,14 @@ pub async fn cli(pool: &PgPool, args: &[String]) -> Res<()> {
     };
     let mut file: Option<PathBuf> = None;
     let mut json_out: Option<PathBuf> = None;
+    let mut counts_only = false;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--dry-run" => opt.dry_run = true,
             "--no-backup" => opt.backup = false,
             "--force" => opt.force = true,
+            "--counts-only" => counts_only = true,
             "--uploads" => opt.uploads = it.next().map(PathBuf::from),
             "--json" => json_out = it.next().map(PathBuf::from),
             "--org-map" => {
@@ -1435,10 +1563,14 @@ pub async fn cli(pool: &PgPool, args: &[String]) -> Res<()> {
         }
     }
     let file = file.ok_or(
-        "usage: munsifim import-legacy <sqlite.db> [--org-map old=new,...] [--uploads DIR] [--dry-run] [--no-backup] [--force] [--json FILE]",
+        "usage: munsifim import-legacy <sqlite.db> [--org-map old=new,...] [--uploads DIR] [--dry-run] [--no-backup] [--force] [--counts-only] [--json FILE]",
     )?;
     let rep = import(pool, &file, &opt).await?;
-    print!("{}", summary(&rep));
+    if counts_only {
+        print!("{}", summary_counts(&rep));
+    } else {
+        print!("{}", summary(&rep));
+    }
     if let Some(j) = json_out {
         std::fs::write(&j, serde_json::to_string_pretty(&rep).unwrap_or_default())
             .map_err(e("write json"))?;
