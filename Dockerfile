@@ -47,7 +47,7 @@ COPY . .
 # Coolify passes SOURCE_COMMIT when "Include Source Commit in Build" is on
 ARG SOURCE_COMMIT=dev
 ENV GIT_REV=${SOURCE_COMMIT}
-RUN cargo leptos build --release \
+RUN cargo leptos build --release --precompress \
  && strip target/release/munsifim \
  && test -s target/site/pkg/munsifim.wasm \
  && test -s target/site/pkg/munsifim.js

@@ -91,7 +91,7 @@ cargo chef cook --profile wasm-release --target wasm32-unknown-unknown --recipe-
 step "build: sources on top, cargo leptos build --release"
 cp -a "$WORK/src/." "$WORK/build/"
 export GIT_REV=$(git -C "$REPO" rev-parse --short HEAD)
-cargo leptos build --release
+cargo leptos build --release --precompress
 strip target/release/munsifim
 test -s target/site/pkg/munsifim.wasm || fail "no wasm"
 test -s target/site/pkg/munsifim.js || fail "no js"

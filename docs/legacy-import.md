@@ -9,7 +9,7 @@ komanda faylları, komanda linkləri, açıqlama snapshot-u və yekun sıra.
 
 ```sh
 munsifim import-legacy <ignite.db> [--org-map köhnə=yeni,...] [--uploads DIR]
-                       [--dry-run] [--no-backup] [--force] [--json FILE]
+                       [--dry-run] [--no-backup] [--force] [--counts-only] [--json FILE]
 ```
 
 | Seçim | Nə edir |
@@ -19,7 +19,8 @@ munsifim import-legacy <ignite.db> [--org-map köhnə=yeni,...] [--uploads DIR]
 | `--uploads DIR` | Köhnə `uploads` qovluğu: fayllar `DATA_DIR`-ə kopyalanır; tapılmayan fayl "itkin" kimi qeyd olunur |
 | `--no-backup` | `pg_dump` etmədən (yalnız test üçün) |
 | `--force` | Eyni məzmun başqa fayldan artıq gətirilibsə də yenidən gətir |
-| `--json FILE` | Hesabatı JSON kimi yaz |
+| `--counts-only` | Hesabatda ad və bal yoxdur: yalnız saylar və hər proqram üçün `ranking EQUAL/MISMATCH` (real data ilə məşq və log üçün) |
+| `--json FILE` | Hesabatı JSON kimi yaz (adlar daxil, faylı qoruyun) |
 
 Mühit: `DATABASE_URL` (hədəf), `DATA_DIR`, `PG_DUMP` və ya `PG_BIN` (pg_dump yolu).
 `pg_dump` işləməsə (məsələn, bu hostda `LD_LIBRARY_PATH` lazımdır, bax `munsifim-ops/pg.sh`)
@@ -39,6 +40,14 @@ committed
 ```
 
 İkinci dəfə: hər proqram "skipped (already imported)".
+
+Konteynerdə `LEGACY_IMPORT_PATH` (+ `LEGACY_IMPORT_ORG_MAP`, `LEGACY_IMPORT_UPLOADS`)
+verilsə import start zamanı bir dəfə işləyir, log-a yalnız saylar yazılır, nəticə
+`/api/health`-də `legacy_import` sahəsindədir (bax `docs/deploy.md`).
+
+Real canlı surətlə məşq (2026-11-28, lokal, fayllarsız): bütün proqramlar
+`ranking EQUAL`, ikinci import heç nə dəyişmədi, koordinatorların hamısının hash-ı
+qəbul olunur (`munsifim audit-passwords`), PDF-lər surətdə olmadığından "itkin".
 
 ## Təhlükəsizlik
 

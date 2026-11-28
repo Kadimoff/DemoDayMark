@@ -12,19 +12,20 @@ progress: [docs/STATUS.md](docs/STATUS.md).
 | `crates/domain` | pure Rust: ranking formula, skill profile, map unlock + quiz grading + prerequisite cycles, rubric aggregation, task status machine, milestone gates (unit tested, no I/O) |
 | `crates/app` | Leptos 0.8 components (SSR + hydrate), shared types, i18n (AZ/EN), SVG map and radar, server functions; `ssr` module: auth, sessions, org-scoped services (sqlx, PostgreSQL) |
 | `crates/frontend` | hydrate entry (wasm32) |
-| `crates/server` | Axum 0.8 binary `munsifim`: auth middleware, CSRF origin check, page guards, uploads, CSV export, migrations (+ pre-migration hook), demo seed |
+| `crates/server` | Axum 0.8 binary `munsifim`: auth middleware, CSRF origin check, page guards, uploads, CSV/XLSX export, migrations (+ pre-migration backup hook), demo seed, DemoDay (REST + WebSocket under `/dd`), legacy SQLite import |
 | `migrations/` | PostgreSQL schema (additive only) |
-| `style/` | `tokens.css` (design system v1, imported verbatim), `app.css` (app screens, bridged to the tokens), `design/` (landing CSS), `fonts/` |
-| `tools/` | `e2e.cjs` (puppeteer walk), `import-design.py` (design import), `build.sh` (build without cargo-leptos) |
+| `style/` | `tokens.css`, `components.css`, `app.css`, `landing.css` (design system, verbatim), `munsif.css` (app additions), `demoday.css`, `fonts/` |
+| `tools/` | `e2e.cjs`, `e2e-demoday.cjs`, `loadtest-demoday.mjs` (puppeteer / load), `docker-dryrun.sh` (Dockerfile replay without Docker), `import-design.py`, `build.sh` (build without cargo-leptos) |
 
 ## Roles and screens
 
 | Role | Screens |
 |---|---|
 | visitor | `/` and `/en` landing (design prototype), `/login`, `/join/<CODE>` invite registration |
-| participant | `/home`, `/map` (SVG knowledge map), `/modules/:id` (topics, quiz, practical), `/tasks`, `/tasks/:id` (hand-in: link, text, file), `/team`, `/ranking`, `/profile`, `/settings` |
+| participant | `/home`, `/map` (SVG knowledge map), `/modules/:id` (topics, quiz, practical), `/tasks`, `/tasks/:id` (hand-in: link, text, file), `/my-team`, `/ranking`, `/profile`, `/settings` |
 | mentor | `/review` (queue of assigned teams + practical checks), `/review/:id` (rubric scoring, accept or revise), `/teams/:id`, `/ranking` |
-| coordinator | `/admin` (heatmap teams x modules, at-risk, activity, CSV), `/admin/map` (tracks, modules, prerequisites, items, quiz, skill weights), `/admin/tasks` (tasks + rubrics), `/admin/people` (teams, mentors, invites, milestone gates), `/admin/programs` (programmes, archive, ranking weights) |
+| coordinator | `/panel` (heatmap teams x modules, at-risk, activity, CSV/XLSX), `/panel/map` (map editor), `/panel/tasks` (tasks + rubrics), `/panel/people` (teams, mentors, invites, milestone gates), `/panel/programs` (programmes, archive, ranking weights), DemoDay `/demoday`, `/demoday/live`, `/demoday/pult`, `/demoday/qr`, `/demoday/history` (see [docs/demoday.md](docs/demoday.md)) |
+| juror / team | `/j/<code>`, `/jp/<code>`, `/juror`; `/t/<code>`, `/komanda`; screens `/o/<slug>/stage`, `/timer`, `/speaker`, `/reveal` |
 | root | `/root` (organisations, coordinators, activate/deactivate) |
 
 Rules enforced on the server: every query is scoped to the caller's organisation
@@ -61,7 +62,9 @@ Invite codes: `DEMO2026` (participant), `MENTOR26` (mentor).
 | `LEPTOS_SITE_ROOT` | built site dir (default `target/site`) |
 | `STYLE_DIR` | CSS dir served at `/style` (default `style`) |
 | `DATA_DIR` | uploads (`uploads/<org>/<uuid>.<ext>`), default `data` |
-| `ROOT_USERNAME`, `ROOT_PASSWORD` | create the platform root on start (idempotent) |
+| `ROOT_USERNAME` + `ROOT_PASSWORD_HASH` (or `ROOT_PASSWORD` locally) | create the platform root on start if no user has that name (never overwrites) |
+| `LEGACY_IMPORT_PATH`, `LEGACY_IMPORT_ORG_MAP`, `LEGACY_IMPORT_UPLOADS` | one-time import of the old SQLite at start (ledger makes re-runs no-ops) |
+| `PUBLIC_URL`, `DD_DEFAULT_ORG` | base URL for QR links; org for the old `/stage`, `/timer` links |
 | `DEMO_PASSWORD` | password for seeded demo users |
 | `PRE_MIGRATE_CMD` | shell command run before pending migrations (e.g. `pg_dump`), abort on failure |
 | `COOKIE_SECURE=1` | add `Secure` to the session cookie (behind HTTPS) |
@@ -75,10 +78,14 @@ cargo clippy -p frontend --target wasm32-unknown-unknown --features hydrate
 TEST_DATABASE_URL=postgres://munsifim@127.0.0.1:5460/munsifim_test cargo test   # each DB test makes and drops its own database
 ./target/release/munsifim seed --reset && ~/projects/munsifim-ops/srv.sh restart
 node tools/e2e.cjs                              # DEMO_PASSWORD, ROOT_PASSWORD; screenshots in ../munsifim-ops/shots
+node tools/e2e-demoday.cjs && node tools/loadtest-demoday.mjs   # DemoDay walk and 60-juror load (fresh seed)
 ```
 
-## Docker
+## Docker / Coolify
 
-Multi-stage `Dockerfile` (rust:1-bookworm + cargo-leptos build, debian-slim
-runtime with `postgresql-client` for the pre-migration dump). Not built on this
-host (no Docker here); see the header of the Dockerfile for run commands.
+Multi-stage `Dockerfile`: rust:1.100.0-trixie with pinned cargo-chef, cargo-leptos,
+wasm-bindgen-cli and wasm-opt from crates.io (no GitHub downloads), dependency
+layers cached by `cargo chef`, debian trixie-slim runtime with `pg_dump` 17,
+non-root user, volume `/app/data`, `HEALTHCHECK` (`munsifim healthcheck`).
+No Docker on this host: `tools/docker-dryrun.sh` replays the build and smoke-tests
+the result. Deploy and switch-over plan: [docs/deploy.md](docs/deploy.md).

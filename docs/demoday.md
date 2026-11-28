@@ -14,6 +14,7 @@ Hər DemoDay bir təşkilata və bir proqrama bağlıdır (bir proqramda bir Dem
 | `/demoday/pult` | koordinator (telefon) | Pult: böyük saat, taymer, slayd, növbəti komanda |
 | `/demoday/qr` | koordinator | A4 çap: komanda və münsif QR kartları (səhifəyə 6) |
 | `/demoday/history` | koordinator | Qiymət tarixçəsi: kim, nə vaxt, köhnə > yeni, filtr, XLSX |
+| `/demoday/live` "Yekun sıra" | koordinator | Münsiflərin yekun qərarı: sıranı əl ilə dəyiş, açıqlama bu sıra ilə gedir; "Bal sırasına qaytar" |
 | `/j/<kod>` | münsif | Bir dəfəlik QR (24 saat və ya 3 gün) |
 | `/jp/<kod>` | münsif | Ümumi münsif QR-ı (koordinator açıb bağlayır) |
 | `/juror` | münsif (telefon) | Komandalar, meyarlar üzrə bal (1..max), etiketlər, qeyd, oflayn növbə |
@@ -28,6 +29,12 @@ Ekranlarda görünən düymə yoxdur (e2e `checkVisibility` ilə yoxlayır). Kla
 `F` tam ekran, `M` səs, `←/→`, `PageUp/PageDown` slayd (yalnız bu təşkilatın
 koordinatoru üçün; slayd serverdən bütün ekranlara gedir). Siçan tərpənəndə
 sağ yuxarıda iki kiçik ikon (səs, tam ekran) çıxır və 2.5 saniyədən sonra itir.
+
+Köhnə ünvanlar yönləndirilir: `/admin` -> `/demoday/live`, `/admin/pult` ->
+`/demoday/pult`, `/admin/qr` -> `/demoday/qr`, `/admin/setup` -> `/demoday`,
+`/team` və `/o/<slug>/team` -> `/komanda`, `/stage/control` -> `/demoday/pult`.
+Təlim hissəsinin koordinator paneli `/panel`-dədir. DemoDay səhifələri tətbiqin
+ümumi çərçivəsindədir (yan menyu "DemoDay" qrupu, telefonda alt panel və "Daha çox").
 
 ## Bal qaydaları (shared/scoring.ts ilə eyni)
 
@@ -102,9 +109,10 @@ DemoDay çəkisi ilə daxil olur.
 ## Yoxlama
 
 ```sh
-source ~/projects/munsifim-ops/dd-env.sh
+source ~/projects/munsifim-ops/env.sh
 cargo test --release -p domain -p server        # vahid + inteqrasiya + import
 cargo leptos build --release
-DEMO_PASSWORD=... node tools/e2e-demoday.cjs   # şəkillər ../munsifim-ops/shots-dd
+./target/release/munsifim seed --reset && ~/projects/munsifim-ops/srv.sh restart
+DEMO_PASSWORD=... node tools/e2e-demoday.cjs   # :3200, SHOTS=... şəkillər
 DEMO_PASSWORD=... node tools/loadtest-demoday.mjs   # 60 münsif + 5 ekran
 ```
