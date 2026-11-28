@@ -300,5 +300,10 @@ textarea.dd-input { padding: var(--s-2) var(--s-3); min-height: 0; }
 .dd-final__name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 
 /* card headings in the DemoDay panels match the app cards */
-.card > .dd-row--between > h2 { font-size: var(--fs-16); font-weight: var(--fw-medium); }
+.card > .dd-row--between > h2, .dd-order > h2 { font-size: var(--fs-16); font-weight: var(--fw-medium); }
 .muted { color: var(--text-2); }
+
+/* phones: wide result tables scroll inside their card instead of being clipped */
+@media (max-width: 640px) {
+  .card > .dd-table { display: block; overflow-x: auto; }
+}

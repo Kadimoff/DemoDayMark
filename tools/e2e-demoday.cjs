@@ -412,7 +412,7 @@ async function noControls(page, name) {
     // Yekun sıra (final order): swap the first two in the UI, save, check the state, back to score order
     await go(coord, "/demoday/live");
     await coord.waitForSelector(".dd-matrix", { timeout: 15000 });
-    const before = (await must(coord, "GET", "/dd/api/admin/state")).results.ranking.filter((t) => t.rank != null).map((t) => t.team_id);
+    const order0 = (await must(coord, "GET", "/dd/api/admin/state")).results.ranking.filter((t) => t.rank != null).map((t) => t.team_id);
     const clickBtn = async (text) => {
       const ok = await coord.evaluate((t) => {
         const b = [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === t && !x.disabled);
@@ -429,7 +429,7 @@ async function noControls(page, name) {
     await clickBtn("Sıranı yadda saxla");
     await sleep(800);
     const fo = (await must(coord, "GET", "/dd/api/admin/state")).final_order || [];
-    if (fo[0] !== before[1] || fo[1] !== before[0]) problems.push(`[final-order] saved order ${JSON.stringify(fo)} from ${JSON.stringify(before)}`);
+    if (fo[0] !== order0[1] || fo[1] !== order0[0]) problems.push(`[final-order] saved order ${JSON.stringify(fo)} from ${JSON.stringify(order0)}`);
     else notes.push(`final order: manual swap of places 1 and 2 saved, reveal follows it`);
     await clickBtn("Bal sırasına qaytar");
     await sleep(800);

@@ -66,11 +66,15 @@ async function shot(page, name) {
     for (const w of WIDTHS) {
       await page.setViewport({ width: w, height: w > 500 ? 900 : 844, deviceScaleFactor: 1 });
       await sleep(120);
-      // fixed elements (skip link, tab bar) are placed relative to the scroll position in full-page captures
+      const o = await overflow(page);
+      // capture with a viewport as tall as the page: fixed elements (skip link,
+      // phone tab bar) then sit where a user sees them instead of mid-page
       await page.evaluate(() => window.scrollTo(0, 0));
+      const tall = await page.evaluate(() => document.documentElement.scrollHeight);
+      await page.setViewport({ width: w, height: Math.max(w > 500 ? 900 : 844, Math.min(tall, 12000)), deviceScaleFactor: 1 });
+      await sleep(80);
       const file = path.join(SHOTS, `${String(++shotNo).padStart(3, "0")}-${name}-${w}-${theme}.png`);
       await page.screenshot({ path: file, fullPage: true });
-      const o = await overflow(page);
       if (o > 1) problems.push(`[layout] ${name} @${w} ${theme}: horizontal overflow ${o}px`);
     }
   }
