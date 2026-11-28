@@ -48,7 +48,7 @@ pub fn RootView() -> impl IntoView {
                                     } else {
                                         view! {
                                             <div class="table-wrap">
-                                                <table class="table">
+                                                <table class="table table--root">
                                                     <thead><tr>
                                                         <th>{t(l, "root.org")}</th>
                                                         <th class="num">{t(l, "root.programs")}</th>

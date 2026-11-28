@@ -768,7 +768,8 @@ pub async fn tasks_admin(pool: &PgPool, ctx: &AuthCtx) -> AppResult<TasksAdmin> 
                     assignee: match kind.as_str() {
                         "team" => team.unwrap_or_default(),
                         "user" => user.unwrap_or_default(),
-                        _ => "*".into(),
+                        _ => crate::i18n::t(crate::i18n::Lang::from_code(&ctx.lang), "assign.all")
+                            .to_string(),
                     },
                     assignee_key: match kind.as_str() {
                         "team" => format!("team:{}", team_id.unwrap_or(0)),

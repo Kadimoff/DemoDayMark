@@ -131,6 +131,7 @@ fn body(l: Lang, d: PeopleAdmin, a: PActs) -> impl IntoView {
                                                 }).collect_view()}
                                                 {(!free.is_empty()).then(|| view! {
                                                     <li class="chip chip--select">
+                                                        <Icon name="plus" class="icon--16" />
                                                         <span class="select-wrap select-wrap--sm">
                                                             <select class="select select--sm" aria-label=t(l, "people.add_mentor") on:change=move |ev| {
                                                                 if let Ok(m) = event_target_value(&ev).parse::<i64>() { a.mentor.dispatch(AssignMentor { mentor_id: m, team_id: tid, assign: true }); }

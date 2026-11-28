@@ -275,3 +275,26 @@ img, svg { max-width: 100%; }
   .page-actions, .page-head > .btn, .page-head > .seg { flex-wrap: wrap; }
   .inline-edit { padding: var(--s-3); }
 }
+
+/* ---------- release fixes ---------- */
+/* skip link: invisible until focused (fixed top:-64px still showed up in scrolled full-page captures) */
+.skip:not(:focus) { opacity: 0; pointer-events: none; }
+
+/* mentor chips on team cards: reset the remove button, readable add-select */
+.chip__x { border: 0; background: transparent; padding: 0; margin: 0; line-height: 0; cursor: pointer; }
+.chip__x:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.chip--select { gap: 0; padding: 0 0 0 10px; color: var(--text-3); }
+.chip--select:hover { border-color: var(--line-strong); color: var(--text-2); }
+.chip--select .select-wrap { display: inline-flex; }
+.chip--select .select { border: 0; background-color: transparent; min-height: 30px; font-size: var(--fs-13); padding: 0 12px 0 6px; color: var(--text-2); box-shadow: none; width: auto; }
+.chip--select .select:focus { box-shadow: none; outline: none; }
+.chip--select:focus-within { border-style: solid; border-color: var(--accent); }
+
+/* map editor: track rename on one row (input, save) next to the module count and arrows */
+.list__row--wrap > form.grow { flex: 1 1 18rem; flex-wrap: nowrap; align-items: center; }
+.list__row--wrap > form.grow > .input { flex: 1 1 auto; width: auto; min-width: 0; }
+.list__row--wrap > form.grow > .btn { flex: none; }
+
+/* root: organisations table keeps readable columns on phones and scrolls sideways */
+.table--root { min-width: 34rem; }
+.table--root td:first-child { min-width: 14rem; }
