@@ -115,7 +115,7 @@ step "build: sources on top, cargo leptos build --release"
 cp -a "$WORK/src/." "$WORK/build/"
 export GIT_REV=$(git -C "$REPO" rev-parse --short HEAD)
 cargo leptos build --release --precompress
-strip target/release/munsifim
+if command -v strip >/dev/null; then strip target/release/munsifim; else echo "strip not on this host (the image has binutils), skipped"; fi
 test -s target/site/pkg/munsifim.wasm || fail "no wasm"
 test -s target/site/pkg/munsifim.js || fail "no js"
 if [ -n "$(ls -A "$WORK/cache/cargo-leptos" 2>/dev/null)" ]; then
@@ -166,9 +166,9 @@ for i in $(seq 1 11); do touch -d "2026-01-01 00:00:$((10 + i))" "$A/data/backup
 
 HASH=$(env NEW_PASSWORD=dryrun-root-pass "$A/munsifim" hash-password)
 start() {
-  (cd "$A" && env "${run_env[@]}" DATABASE_URL="$URL" ROOT_USERNAME=dryroot ROOT_PASSWORD_HASH="$HASH" \
+  (cd "$A" && exec env "${run_env[@]}" DATABASE_URL="$URL" ROOT_USERNAME=dryroot ROOT_PASSWORD_HASH="$HASH" \
      LEGACY_IMPORT_PATH="$WORK/src/crates/server/tests/fixtures/legacy/v16.db" \
-     exec "$A/munsifim" >>"$WORK/server.log" 2>&1) &
+     "$A/munsifim" >>"$WORK/server.log" 2>&1) &
   SPID=$!
   for _ in $(seq 1 60); do
     curl -sf "http://127.0.0.1:$PORT/api/health" >/dev/null && return 0

@@ -25,9 +25,7 @@ A copy of the live SQLite (uploads not copied) was imported into a throwaway loc
 - `node tools/e2e.cjs` (fresh seed): 210 screenshots (1440/1024/390, light and dark), 150 % font at 360/390, 0 console errors, 0 5xx, no horizontal overflow, copy rules ok.
 - `node tools/e2e-demoday.cjs` (fresh seed): 32 screenshots, final order edit/save/reset, coordinator panels at 1024/390/dark, 0 console errors, 0 5xx.
 - `node tools/loadtest-demoday.mjs`: 60 jurors + 5 screens + 1 panel on WebSocket; stage broadcast p50 44 ms, p95 150 ms (1980 deliveries); 360 simultaneous score POSTs p50 435 ms, p95 1.5 s, 92 req/s, every result notification delivered, repeated op ids ignored 60/60.
-- `tools/docker-dryrun.sh`: see DOCKER_DRYRUN below.
-
-DOCKER_DRYRUN
+- `tools/docker-dryrun.sh` (2026-11-28, rev 5b68463, CARGO_BUILD_JOBS=2): clean context from `git archive`, tools from crates.io only, cargo chef cook, `cargo leptos build --release --precompress` with an empty cargo-leptos cache (server 15m49s), smoke on a throwaway database: health ok, root bootstrap created then `exists` on restart, LEGACY_IMPORT_PATH v16 fixture imported with ranking equal then `already_imported`, static files 200, `/admin` 303. DRYRUN OK. With CARGO_BUILD_JOBS=3 the server build was OOM-killed on this host, hence `ARG CARGO_BUILD_JOBS=2` in the Dockerfile.
 
 ## Known gaps
 - The Docker image itself is not built here (no Docker on this host); the dry run is the substitute. The first Coolify build is the real test of the base images and the Debian package.
