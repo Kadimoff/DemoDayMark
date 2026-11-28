@@ -17,6 +17,9 @@ ARG RUNTIME_IMAGE=debian:trixie-20261123-slim
 
 # ---------- build tools (cached until the versions change) ----------
 FROM ${RUST_IMAGE} AS tools
+# shared 12 GB host: more parallel rustc jobs get OOM-killed while linking the app crate
+ARG CARGO_BUILD_JOBS=2
+ENV CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS}
 ENV CARGO_INCREMENTAL=0 \
     CARGO_TERM_COLOR=never
 RUN rustup target add wasm32-unknown-unknown
@@ -35,10 +38,11 @@ COPY . .
 RUN cargo chef prepare --recipe-path recipe.json
 
 # ---------- dependencies only (cached until Cargo.toml / Cargo.lock change) ----------
+# cargo-leptos builds the wasm with --target-dir target/front and the server in target/
 FROM tools AS deps
 COPY --from=planner /src/recipe.json recipe.json
 RUN cargo chef cook --release --recipe-path recipe.json -p server --bin munsifim \
- && cargo chef cook --profile wasm-release --target wasm32-unknown-unknown --recipe-path recipe.json \
+ && cargo chef cook --profile wasm-release --target wasm32-unknown-unknown --target-dir target/front --recipe-path recipe.json \
       -p frontend --no-default-features --features hydrate
 
 # ---------- application ----------

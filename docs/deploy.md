@@ -39,7 +39,7 @@ sənədə, çata və ya git-ə yazmayın.
 |---|---|---|
 | `DATABASE_URL` | bəli | Coolify-dakı Postgres-in daxili URL-i (`postgres://user:pass@munsifim-db:5432/postgres`) |
 | `ROOT_USERNAME` | ilk start | Platforma admini, məsələn `root` |
-| `ROOT_PASSWORD_HASH` | ilk start | Argon2id hash. Yaratmaq: lokal `NEW_PASSWORD='...' munsifim hash-password` (şifrə env-dən oxunur, ekrana yalnız hash çıxır). Hash-da `$` var; Coolify-da olduğu kimi yapışdırın |
+| `ROOT_PASSWORD_HASH` | ilk start | Argon2id hash. Yaratmaq: lokal `NEW_PASSWORD='...' munsifim hash-password` (şifrə env-dən oxunur, ekrana yalnız hash çıxır). Hash-da `$` var: Coolify-da **"Is Literal"** və "Is Secret" işarələyin, yoxsa `$...` dəyişən kimi açılar |
 | `PUBLIC_URL` | tövsiyə | `https://munsif.im`; QR kodlardakı linklər bununla qurulur |
 | `DD_DEFAULT_ORG` | tövsiyə | Köhnə `/stage`, `/timer`, `/speaker`, `/reveal` linklərinin gedəcəyi təşkilat slug-ı |
 | `LEGACY_IMPORT_PATH` | yalnız keçid | `/app/data/legacy/ignite.db`; start zamanı bir dəfə import (təkrar startda ledger səbəbindən heç nə dəyişmir) |
@@ -95,8 +95,11 @@ Keçid günü (DemoDay olmayan vaxtda, ~30 dəqiqə):
 1. **Yazını dayandırın**: köhnə Node tətbiqini Coolify-da Stop edin (və ya
    texniki xidmət səhifəsi). Bundan sonra köhnə bazaya heç kim yaza bilməz.
 2. **Son surət**: köhnə konteynerdə `sqlite3 /app/data/ignite.db ".backup /app/data/ignite-final.db"`
-   (WAL ilə tutarlı surət). Faylı və `uploads/` qovluğunu v2-nin volume-una
-   `/app/data/legacy/` altına köçürün (Coolify serverində `docker cp`).
+   (WAL ilə tutarlı surət; konteynerdə `sqlite3` yoxdursa tətbiq dayandıqdan sonra
+   `ignite.db` faylını `-wal`/`-shm` faylları ilə birlikdə köçürün). Faylı və `uploads/` qovluğunu v2-nin volume-una
+   `/app/data/legacy/` altına köçürün (Coolify serverində `docker cp`), sonra
+   konteynerdə sahibini düzəldin: `docker exec -u 0 <v2-konteyner> chown -R 10001:10001 /app/data/legacy`.
+   Bu fayl real datadır: importdan sonra silin (`/app/data/backups` yedəkləri qalır).
 3. **Import**: Coolify Terminal-da əvvəl `--dry-run`, sonra real əmr
    (və ya `LEGACY_IMPORT_PATH` təyin edib Redeploy). Hesabatda bütün proqramlar
    `ranking EQUAL`, "committed".

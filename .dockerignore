@@ -3,3 +3,5 @@ target
 *.log
 node_modules
 data
+.env*
+**/shots*

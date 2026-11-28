@@ -19,11 +19,21 @@
 #
 # Env: DRYRUN_ADMIN_URL (postgres URL of a database to run CREATE DATABASE from,
 # default TEST_DATABASE_URL), DRYRUN_PG_DUMP (pg_dump path), DRYRUN_PSQL,
-# DRYRUN_TOOLS (tools root), KEEP=1 keeps $WORK. Builds use CARGO_BUILD_JOBS
-# from the environment (2-3 on a 12 GB host).
+# DRYRUN_TOOLS (tools root), KEEP=1 keeps $WORK, DRYRUN_REUSE=1 skips context,
+# tools and build when $WORK/build already has a finished build (smoke only).
+# Builds use CARGO_BUILD_JOBS from the environment (2-3 on a 12 GB host).
 set -euo pipefail
 
-REPO=$(cd "$(dirname "$0")/.." && pwd)
+# bash reads scripts while running: run from a copy so edits cannot break a long run
+if [ -z "${DRYRUN_SELF:-}" ]; then
+  DRYRUN_REPO=$(cd "$(dirname "$0")/.." && pwd)
+  self=$(mktemp "${TMPDIR:-/tmp}/docker-dryrun.XXXXXX")
+  cp "$0" "$self"
+  DRYRUN_SELF=$self DRYRUN_REPO=$DRYRUN_REPO exec bash "$self" "$@"
+fi
+trap 'rm -f "$DRYRUN_SELF"' EXIT
+
+REPO=$DRYRUN_REPO
 WORK=${1:-${TMPDIR:-/tmp}/munsifim-docker-dryrun}
 TOOLS=${DRYRUN_TOOLS:-$HOME/.cache/munsifim-docker-tools}
 PORT=${DRYRUN_PORT:-3299}
@@ -38,6 +48,13 @@ dockerfile_ver() { # crate name -> version pinned in the Dockerfile
   grep -oE "cargo install --locked $1 --version [0-9.]+" "$REPO/Dockerfile" | awk '{print $NF}'
 }
 
+if [ "${DRYRUN_REUSE:-0}" = 1 ] && [ -x "$WORK/build/target/release/munsifim" ]; then
+  step "reuse the build in $WORK/build"
+  cd "$WORK/build"
+  GIT_REV=$(git -C "$REPO" rev-parse --short HEAD)
+  rm -rf "$WORK/app"
+  mkdir -p "$WORK/app/bin" "$WORK/app/data"
+else
 step "context: git archive HEAD -> $WORK/src"
 rm -rf "$WORK"
 mkdir -p "$WORK/src" "$WORK/build" "$WORK/app/bin" "$WORK/app/data" "$WORK/cache"
@@ -60,10 +77,10 @@ LOCK_WB=$(grep -A1 'name = "wasm-bindgen"' "$WORK/src/Cargo.lock" | sed -n 's/ve
 
 step "tools (crates.io only) -> $TOOLS"
 rustup target add wasm32-unknown-unknown >/dev/null
-need() { # crate binary version
-  local have
+need() { # crate binary version [string the --version output must contain]
+  local have want=${4:-$3}
   have=$("$TOOLS/bin/$2" --version 2>/dev/null | head -1 || true)
-  if [[ "$have" != *"$3"* ]]; then
+  if [[ "$have" != *"$want"* ]]; then
     echo "install $1 $3"
     cargo install --locked --quiet --root "$TOOLS" "$1" --version "$3"
   else
@@ -78,7 +95,7 @@ if [ -n "${DRYRUN_WASM_OPT:-}" ]; then
   echo "wasm-opt from DRYRUN_WASM_OPT ($("$DRYRUN_WASM_OPT" --version)), NOT the Dockerfile version"
   ln -sf "$DRYRUN_WASM_OPT" "$TOOLS/bin/wasm-opt"
 else
-  need wasm-opt wasm-opt "$(dockerfile_ver wasm-opt)"
+  need wasm-opt wasm-opt "$(dockerfile_ver wasm-opt)" "version $(dockerfile_ver wasm-opt | cut -d. -f2)"
 fi
 export PATH="$TOOLS/bin:$PATH"
 # Docker's HOME has no cargo-leptos cache: use an empty one
@@ -91,7 +108,7 @@ step "planner: cargo chef prepare"
 step "deps: cargo chef cook (server, wasm)"
 cd "$WORK/build"
 cargo chef cook --release --recipe-path recipe.json -p server --bin munsifim
-cargo chef cook --profile wasm-release --target wasm32-unknown-unknown --recipe-path recipe.json \
+cargo chef cook --profile wasm-release --target wasm32-unknown-unknown --target-dir target/front --recipe-path recipe.json \
   -p frontend --no-default-features --features hydrate
 
 step "build: sources on top, cargo leptos build --release"
@@ -105,6 +122,7 @@ if [ -n "$(ls -A "$WORK/cache/cargo-leptos" 2>/dev/null)" ]; then
   fail "cargo-leptos downloaded tools into its cache (network beyond crates.io): $(ls "$WORK/cache/cargo-leptos")"
 fi
 echo "binary $(du -h target/release/munsifim | cut -f1), wasm $(du -h target/site/pkg/munsifim.wasm | cut -f1)"
+fi
 
 step "runtime layout"
 cp target/release/munsifim "$WORK/app/munsifim"
@@ -150,7 +168,7 @@ HASH=$(env NEW_PASSWORD=dryrun-root-pass "$A/munsifim" hash-password)
 start() {
   (cd "$A" && env "${run_env[@]}" DATABASE_URL="$URL" ROOT_USERNAME=dryroot ROOT_PASSWORD_HASH="$HASH" \
      LEGACY_IMPORT_PATH="$WORK/src/crates/server/tests/fixtures/legacy/v16.db" \
-     "$A/munsifim" >>"$WORK/server.log" 2>&1) &
+     exec "$A/munsifim" >>"$WORK/server.log" 2>&1) &
   SPID=$!
   for _ in $(seq 1 60); do
     curl -sf "http://127.0.0.1:$PORT/api/health" >/dev/null && return 0
@@ -159,7 +177,8 @@ start() {
   done
   tail -30 "$WORK/server.log"; fail "server not healthy"
 }
-stop() { kill "$SPID"; wait "$SPID" 2>/dev/null || true; SPID=; }
+stop() { kill "$SPID"; wait "$SPID" 2>/dev/null || true; SPID=
+  for _ in $(seq 1 20); do curl -sf "http://127.0.0.1:$PORT/api/health" >/dev/null || return 0; sleep 0.5; done; fail "server still answering after stop"; }
 
 start
 H=$(curl -s "http://127.0.0.1:$PORT/api/health")

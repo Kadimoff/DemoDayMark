@@ -44,7 +44,7 @@ hand-in counts as 0. Every page shows the parts (see `crates/domain/src/ranking.
 ```bash
 source ~/projects/munsifim-ops/env.sh          # PATH, CARGO_BUILD_JOBS, zig cc wrappers, dev.env secrets
 ~/projects/munsifim-ops/pg.sh start            # own PostgreSQL 16 on 127.0.0.1:5460
-cargo leptos build --release                   # or tools/build.sh
+cargo leptos build --release --precompress      # or tools/build.sh
 ./target/release/munsifim seed --reset         # demo org (DEMO_PASSWORD), root from ROOT_USERNAME/ROOT_PASSWORD
 ~/projects/munsifim-ops/srv.sh start           # http://127.0.0.1:3200
 ```
